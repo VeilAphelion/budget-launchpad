@@ -173,13 +173,13 @@ export function topics(c) {
         [
           'limit',
           'What happens when I reach my Limit?',
-          'The creator stops earning from this vault at the lifetime cap. If only 0.1 SOL remains under the cap, the creator can receive at most that much from the next payout. The rest follows the chosen route. Personal trading is outside the cap.',
+          'On new launches, if 0.1 SOL remains under the cap, the creator can receive at most 0.1 SOL. The excess creator share stays in the treasury. The other recipient still gets their share of that payout. All later net fees stay in the treasury without withdrawal. Personal trading is outside the cap.',
           'rules',
         ],
         [
           'milestones',
           'Why hasn’t a market cap milestone paid out?',
-          'For new launches, the first verified reading at or above the target with enough liquidity unlocks the creator share. A chart crossing alone can be missed between readings. A payout requires available fees and a distribution transaction. Older launches keep their original hold periods.',
+          'On new launches, fees accumulate in the shared treasury until a verified reading reaches the target with enough liquidity. The next distribution applies your split to all accumulated fees. A chart crossing can be missed between readings. A missed seven-day check-in still redirects net fees to holders. Older launches keep their original terms.',
           'buybacks',
         ],
         [

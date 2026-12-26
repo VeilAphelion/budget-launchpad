@@ -690,7 +690,11 @@ fn activate(id: &Pubkey, c: &mut Campaign, a: &[AccountInfo], t: u64) -> Program
     ensure(
         a[3].key == &pda(&FEES, b"sharing-config", &p.mint)
             && a[3].owner == &FEES
-            && locked(&a[3].try_borrow_data()?, &p.mint, fee.key),
+            && locked(
+                &a[3].try_borrow_data()?,
+                &p.mint,
+                &state.r.recipient(id, fee.key),
+            ),
     )?;
     ensure(c.votes.count_ones() >= p.quorum as u32)?;
     let total = if p.mode == 3 {
@@ -1174,13 +1178,18 @@ fn observe(id: &Pubkey, c: &mut Campaign, a: &[AccountInfo], t: u64, _d: &[u8]) 
     Ok(())
 }
 fn check_route(id: &Pubkey, m: &Key, config: &AccountInfo, vault: &AccountInfo) -> ProgramResult {
+    let state = State::try_from_slice(&vault.try_borrow_data()?)?;
     ensure(
         *vault.key == pda(id, b"budget", m)
             && vault.owner == id
             && !vault.executable
             && config.owner == &FEES
             && *config.key == pda(&FEES, b"sharing-config", m)
-            && locked(&config.try_borrow_data()?, m, vault.key),
+            && locked(
+                &config.try_borrow_data()?,
+                m,
+                &state.r.recipient(id, vault.key),
+            ),
     )
 }
 fn market(c: &Campaign, t: u64) -> ProgramResult {

@@ -1,5 +1,6 @@
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
+import { settings } from '../sandbox.mjs'
 const browser = await chromium.launch({
   executablePath:
     process.env.CHROME ||
@@ -60,6 +61,7 @@ try {
     await page.click('#next')
     await check('build')
     await page.click('[data-step="2"]')
+    await page.fill('[name=community]', settings.community)
     await page.click('#submit')
     if (process.env.TEST_DB === 'yes') {
       await page.click('#confirmLaunch')
@@ -114,6 +116,7 @@ try {
       await page.click('[data-pick=devAction] [data-choice="1"]')
       await page.fill('[data-unit=duration]', '1')
       await page.click('[data-step="2"]')
+      await page.fill('[name=community]', settings.community)
       await page.click('#submit')
       await page.waitForSelector('#creationTax .kv')
       await page.click('#confirmLaunch')

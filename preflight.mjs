@@ -1,16 +1,17 @@
 import { releaseIssues, checkIdentity } from './release-config.mjs'
 import { checkBudgetMint } from './budget-mint.mjs'
+import { bindBudgetMint } from './ops/budget-binding.mjs'
 import { treasuryStatus } from './treasury.mjs'
 import { configuredRPC, redact } from './rpc.mjs'
 // Read only. Does not build, sign or submit transactions.
 import { readFileSync } from 'node:fs'
 import { PublicKey } from '@solana/web3.js'
-import { conn, programIdentity, readSolUsd, SOL_USD_ACCOUNT } from './chain.mjs'
+import { conn, inspect, programIdentity, readSolUsd, SOL_USD_ACCOUNT } from './chain.mjs'
 import { pk, hash } from './engine.mjs'
 import { assertNetwork, mainnet } from './authority.mjs'
 import { blockTax } from './deployment.mjs'
 const bytes = readFileSync('budget.so')
-const e = process.env
+const e = { ...process.env }
 const report = {
   readOnly: true,
   digest: hash(bytes),
@@ -32,13 +33,14 @@ const files = ['pump', 'pump_fees', 'pump_amm']
 const idls = files.map((name) =>
   JSON.parse(readFileSync('idl/' + name + '.json')),
 )
-const snapshot = JSON.parse(readFileSync('bank/report.json')).snapshot
-for (const idl of idls)
+const bank = JSON.parse(readFileSync('bank/snapshot.json'))
+const snapshot = bank.programs
+const programs = [...new Set([...idls.map((idl) => idl.address), ...Object.keys(snapshot)])]
+for (const id of programs)
   await check(
-    'fixture ' + idl.address,
+    'fixture ' + id,
     () =>
-      hash(readFileSync('bank/' + idl.address + '.so')) ===
-      snapshot[idl.address].hash,
+      hash(readFileSync('bank/' + bank.accounts[id])) === snapshot[id].hash,
   )
 await check(
   'Matching VM binary',
@@ -54,6 +56,11 @@ if (process.argv.includes('--rpc')) {
         report.unverified.push('Treasury below minimum balance')
       return status
     })
+    if (e.BUDGET_DEV_WALLET)
+      await check('Developer launch and permanent route', async () => {
+        e.BUDGET_MINT = await bindBudgetMint(e, conn, inspect)
+        return e.BUDGET_MINT
+      })
     if (e.BUDGET_MINT)
       await check('Holders mint', () => checkBudgetMint(conn, e.BUDGET_MINT))
     await check('Pyth SOL/USD', async () =>
@@ -70,7 +77,7 @@ if (process.argv.includes('--rpc')) {
     })
     const loader = pk('BPFLoaderUpgradeab1e11111111111111111111111')
     await check('Pump program versions', async () => {
-      const keys = idls.map((x) => pk(x.address))
+      const keys = programs.map((id) => pk(id))
       const pds = keys.map(
         (k) => PublicKey.findProgramAddressSync([k.toBuffer()], loader)[0],
       )

@@ -3,7 +3,13 @@ export const CTO_SECONDS = 7 * 86400
 // Mirrors Rules::holder_fees without changing the existing account layout.
 export const HOLDER_TERMS =
   '4255444745542d5a45524f2d484f4c444552532d56312e2e2e2e2e2e2e2e2e2e'
-export const paysHolders = (policy) => policy?.terms === HOLDER_TERMS
+export const SHARED_FEES = '4255444745542d5348415245442d464545532d56322e2e2e2e2e2e2e2e2e2e2e'
+export const SHARED_HOLDERS = '4255444745542d5348415245442d484f4c444552532d56322e2e2e2e2e2e2e2e'
+export const SHARED_RETAIN = '4255444745542d5348415245442d52455441494e2d56322e2e2e2e2e2e2e2e2e'
+export const sharedFees = (policy) => [SHARED_FEES, SHARED_HOLDERS, SHARED_RETAIN].includes(policy?.terms)
+export const awaitingTarget = (s, at) => !!(sharedFees(s) && s.target && !s.stage &&
+  !(s.timeout === CTO_SECONDS && at >= s.beat + s.timeout))
+export const paysHolders = (policy) => [HOLDER_TERMS, SHARED_HOLDERS].includes(policy?.terms)
 function validGoals(raw) {
   const goals = String(raw).split(',').map(Number)
   return (

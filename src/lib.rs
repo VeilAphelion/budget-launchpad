@@ -2,6 +2,7 @@
 mod cto;
 mod deployment;
 mod market;
+mod treasury;
 use borsh::{BorshDeserialize as Read, BorshSerialize as Write};
 use solana_program::{
     account_info::AccountInfo,
@@ -116,11 +117,27 @@ pub const CTO_SECONDS: u64 = 7 * 24 * 60 * 60;
 impl Rules {
     // Keep the original Zero tag. It now routes the remainder after creator pay.
     fn holder_fees(&self) -> bool {
-        self.terms == *b"BUDGET-ZERO-HOLDERS-V1.........."
+        self.terms == *b"BUDGET-ZERO-HOLDERS-V1.........." || self.terms == treasury::HOLDERS
     }
     pub fn init(&self, t: u64) -> Result<State> {
         let r = self;
         let z = [0; 32];
+        if r.shared() {
+            // V2 reuses the disabled proposal and job reserve fields as the
+            // mint's spendable and permanently retained balances.
+            ensure(
+                r.job == 0
+                    && r.quorum == 0
+                    && r.salary == 0
+                    && r.burn_rate == 0
+                    && r.second == 0
+                    && r.first_bps == 0
+                    && (r.target == 0 || r.cap == 0),
+            )?;
+            if r.terms == treasury::RETAIN {
+                ensure(r.dev_bps == 0 && r.timeout == 0 && r.cap == 0 && r.target == 0)?;
+            }
+        }
         if r.holder_fees() {
             ensure(
                 (r.dev_bps == 0 || r.timeout == CTO_SECONDS)
@@ -252,6 +269,14 @@ impl State {
                 self.burn = 0;
             }
             Action::Run => {
+                if r.shared() {
+                    ensure(r.terms != treasury::RETAIN)?;
+                    ensure(
+                        r.target == 0
+                            || self.stage > 0
+                            || (r.timeout == CTO_SECONDS && t - self.beat >= CTO_SECONDS),
+                    )?;
+                }
                 ensure(
                     age >= r.age
                         && t >= r.start
@@ -291,7 +316,20 @@ impl State {
                     pay = pay.min(r.salary - self.spent)
                 }
                 if r.cap > 0 {
-                    pay = pay.min(r.cap - self.paid)
+                    let left = r
+                        .cap
+                        .checked_sub(self.paid)
+                        .ok_or(Error::InvalidAccountData)?;
+                    if r.shared() {
+                        let retained = if left == 0 {
+                            net
+                        } else {
+                            pay.saturating_sub(left)
+                        };
+                        self.reserved = add(self.reserved, retained)?;
+                        net -= retained;
+                    }
+                    pay = pay.min(left)
                 }
                 self.paid = add(self.paid, pay)?;
                 self.spent = add(self.spent, pay)?;
@@ -325,7 +363,7 @@ fn locked(s: &[u8], m: &Key, v: &Pubkey) -> bool {
         && s[80..112] == v.to_bytes()
         && s[112..114] == 10000u16.to_le_bytes()
 }
-fn verify(a: &[AccountInfo], r: &Rules, init: bool) -> ProgramResult {
+fn verify(id: &Pubkey, a: &[AccountInfo], r: &Rules, init: bool) -> ProgramResult {
     let m = &r.mint;
     let curve = &a[2];
     let config = &a[3];
@@ -344,7 +382,7 @@ fn verify(a: &[AccountInfo], r: &Rules, init: bool) -> ProgramResult {
         ensure(
             config.owner == &FEES
                 && config.key == &pda(&FEES, b"sharing-config", m)
-                && locked(&config.try_borrow_data()?, m, a[1].key),
+                && locked(&config.try_borrow_data()?, m, &r.recipient(id, a[1].key)),
         )?;
     }
     if c[48] != 0 {
@@ -375,6 +413,12 @@ pub fn process(id: &Pubkey, a: &[AccountInfo], data: &[u8]) -> ProgramResult {
     if data.starts_with(b"BDGPLAN1") {
         return deployment::process(id, a, &data[8..], t);
     }
+    if data == b"BDGCOL02!" {
+        return treasury::collect(id, a);
+    }
+    if data.starts_with(b"BDGREC02") {
+        return treasury::reconcile(id, a, &data[8..]);
+    }
     ensure(a.len() >= 6)?;
     let actor = &a[0];
     let v = &a[1];
@@ -398,7 +442,7 @@ pub fn process(id: &Pubkey, a: &[AccountInfo], data: &[u8]) -> ProgramResult {
                 && a[5].key == &solana_system_interface::program::ID,
         )?;
         ensure(r.dev_bps == 0 || r.timeout == CTO_SECONDS)?;
-        verify(a, r, true)?;
+        verify(id, a, r, true)?;
         r.init(t)?
     } else {
         ensure(v.owner == id)?;
@@ -442,7 +486,7 @@ pub fn process(id: &Pubkey, a: &[AccountInfo], data: &[u8]) -> ProgramResult {
             &[signer],
         )?;
     } else {
-        verify(a, r, false)?;
+        verify(id, a, r, false)?;
         ensure(a.len() >= 9)?;
         for (i, key) in [r.platform, r.owner, r.community, r.worker]
             .iter()
@@ -457,10 +501,23 @@ pub fn process(id: &Pubkey, a: &[AccountInfo], data: &[u8]) -> ProgramResult {
             state.price_time = x.stamp;
             action = Action::Observe(x.mc, x.liq);
         }
-        let free = v
-            .lamports()
-            .checked_sub(Rent::get()?.minimum_balance(v.data_len()))
-            .ok_or(Error::InsufficientFunds)?;
+        let shared_run = state.r.shared() && matches!(action, Action::Run);
+        let prior = state.reserved;
+        let credit = state.proposed;
+        let (a, treasury) = if shared_run {
+            let (pool, accounts) = a.split_last().ok_or(Error::NotEnoughAccountKeys)?;
+            treasury::checkout(id, pool, v, credit)?;
+            (accounts, Some(pool))
+        } else {
+            (a, None)
+        };
+        let free = if shared_run {
+            add(credit, prior)?
+        } else {
+            v.lamports()
+                .checked_sub(Rent::get()?.minimum_balance(v.data_len()))
+                .ok_or(Error::InsufficientFunds)?
+        };
         let expired = state.r.timeout == CTO_SECONDS && t >= add(state.beat, CTO_SECONDS)?;
         let credit_holders = matches!(action, Action::Run) && (state.r.holder_fees() || expired);
         let cancel = matches!(action, Action::Cancel);
@@ -498,7 +555,20 @@ pub fn process(id: &Pubkey, a: &[AccountInfo], data: &[u8]) -> ProgramResult {
             .lamports()
             .checked_sub(Rent::get()?.minimum_balance(v.data_len()))
             .ok_or(Error::InsufficientFunds)?;
-        ensure(add(paid, add(state.reserved, state.burn)?)? <= available)?;
+        if let Some(pool) = treasury {
+            let retained = state
+                .reserved
+                .checked_sub(prior)
+                .ok_or(Error::InvalidAccountData)?;
+            ensure(add(paid, retained)? <= credit && add(paid, retained)? <= available)?;
+            treasury::return_retained(id, pool, v, retained)?;
+            state.proposed = 0;
+        } else {
+            ensure(
+                add(paid, add(state.reserved, state.burn)?)? <= available
+                    || (state.r.shared() && paid == 0),
+            )?;
+        }
         if o.offer > 0 {
             ensure(
                 a.len() >= 12

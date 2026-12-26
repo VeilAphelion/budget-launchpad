@@ -43,6 +43,7 @@ try {
   await p.fill('#levelRows .levelRow:first-child input:first-child', '25000')
   await p.fill('#levelRows .levelRow:first-child input:nth-child(2)', '0.15')
   await p.click('[data-step="2"]')
+  await p.fill('[name=community]', check.config.community)
   await p.click('#submit')
   await p.waitForSelector('#creationTax .kv')
   assert.match(await p.innerText('#review'), /25,000 BUDGET/)

@@ -1,4 +1,4 @@
-import { automaticCTO, paysHolders } from './compatibility.mjs'
+import { automaticCTO, paysHolders, sharedFees } from './compatibility.mjs'
 import { validEvidence } from './authority.mjs'
 import { encode, hash } from './engine.mjs'
 export function passport(p, network = false) {
@@ -28,7 +28,8 @@ export function passport(p, network = false) {
     c.revoked &&
     JSON.stringify(c.shares) === JSON.stringify(p.shares)
   )
-  const scope =
+  const scope = sharedFees(r) ?
+    'One shared SOL treasury. Only fees credited to this mint count toward these terms.' :
     'Only creator fees received by this PDA. Other wallets and personal trades are outside the policy.'
   const lines = []
   const row = (name, ok, proof, limit) =>
@@ -45,6 +46,8 @@ export function passport(p, network = false) {
       limit,
     })
   row('Pump mint', fresh, p.mint, 'Token-2022 · SOL or approved direct quote')
+  if (sharedFees(r))
+    row('Mint ledger', !!fee && !!c?.ledger, c?.ledger || 'Awaiting launch', scope)
   row(
     'Program and treasury',
     p.mode === 'Static Split' ? null : !!c?.identity?.verified && fee,

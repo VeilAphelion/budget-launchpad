@@ -1,4 +1,4 @@
-import { creatorTimeout, HOLDER_TERMS } from './compatibility.mjs'
+import { creatorTimeout, HOLDER_TERMS, SHARED_FEES, SHARED_HOLDERS, SHARED_RETAIN } from './compatibility.mjs'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { PublicKey, Keypair } from '@solana/web3.js'
@@ -50,6 +50,11 @@ export function rules(f, c) {
   if (!modes.includes(f.mode)) throw Error('Unknown policy')
   let community = f.community
   const holders = f.holderFees === '1'
+  const shared = c.sharedTreasury && [modes[0],modes[2],modes[6],modes[7]].includes(f.mode)
+    && !f.terms && !+f.futureBps && !+f.salary && !+f.takeover && !+f.burnRate && !+f.job && !+f.quorum
+  const retain = f.retainFees === '1'
+  if (retain && (!shared || f.mode !== modes[7] || holders || +f.buyback || community || +f.devBps))
+    throw Error('Treasury accumulation requires no payout recipients')
   if (
     holders &&
     (![modes[0], modes[2], modes[6], modes[7]].includes(f.mode) ||
@@ -60,7 +65,7 @@ export function rules(f, c) {
       (f.mode === modes[7] ? +f.devBps : !(+f.devBps > 0)))
   )
     throw Error('Conflicting holder fee route')
-  if ((holders || +f.buyback) && !community) {
+  if ((holders || +f.buyback || retain || (shared && [modes[0], modes[2]].includes(f.mode) && +f.devBps === 10000)) && !community) {
     if (+f.job || +f.futureBps || +f.takeover || f.mode === 'Static Split')
       throw Error('This rule requires a separate payout wallet.')
     // The plan format requires a nonzero treasury key even for a zero transfer.
@@ -79,7 +84,8 @@ export function rules(f, c) {
     worker: f.worker || community,
     reviewer: f.reviewer || f.owner,
     oracle: c.oracle || community,
-    terms: holders ? HOLDER_TERMS : hash(f.terms || ''),
+    terms: shared ? (retain ? SHARED_RETAIN : holders ? SHARED_HOLDERS : SHARED_FEES)
+      : holders ? HOLDER_TERMS : hash(f.terms || ''),
     platformBps: c.platformBps,
   }
   const voters = (f.voters || '').split(/[\s,]+/).filter(Boolean)

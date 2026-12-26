@@ -85,7 +85,7 @@ pub fn credit(id: &Pubkey, r: &Rules, a: &[AccountInfo], amount: u64, t: u64) ->
     x.serialize(&mut &mut dest.try_borrow_mut_data()?[..])?;
     Ok(())
 }
-fn signers(id: &Pubkey) -> Result<[Pubkey; 2]> {
+pub(super) fn signers(id: &Pubkey) -> Result<[Pubkey; 2]> {
     // Deterministic identities are confined to the two local VM program IDs.
     if *id == pubkey!("HCVekNLcSj651gxBtWFN3mfT7EVF1qwqx6f7b82hV7LX")
         || *id == pubkey!("JBxao2jJwGmt2shtqWzCuA4aGdP5PcA3j6iQe935yEa2")

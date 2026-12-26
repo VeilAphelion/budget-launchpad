@@ -1,4 +1,5 @@
 import { holderWorkDue, holderRound, buildSnapshot } from './cto.mjs'
+import { awaitingTarget } from './compatibility.mjs'
 // Local-only adapter. Uses deterministic test identities and an isolated LiteSVM, never a send RPC.
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
@@ -223,7 +224,7 @@ async function perform(c, p, b) {
     if (!view.full || !encode(p.policy).equals(encode(view.state)))
       throw Error('Unverified vault')
     const dueNow = holderWorkDue(view.cto, now())
-    if (!dueNow && view.balance > view.state.reserved + view.state.burn) {
+    if (!dueNow && !awaitingTarget(view.state, now()) && view.balance > view.state.reserved + view.state.burn) {
       await submit(
         await unsigned(await plan(c, p, actor, 'run'), actor, [], 'run'),
       )
@@ -236,7 +237,7 @@ async function perform(c, p, b) {
           'distribute',
         ),
       )
-    } else {
+    } else if (dueNow) {
       await holderRound({
         now: now(),
         program: c.program,

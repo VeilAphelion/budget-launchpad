@@ -2,7 +2,7 @@ import { withFees } from './fee-instructions.mjs'
 import { verifyFees } from './fee-policy.js'
 import { readConnection } from './rpc.mjs'
 import { ctoAddress, decodeReserve } from './cto.mjs'
-import { CTO_SECONDS, paysHolders } from './compatibility.mjs'
+import { CTO_SECONDS, paysHolders, sharedFees } from './compatibility.mjs'
 import { campaignIx, readPlan } from './deployment.mjs'
 import fs from 'node:fs'
 import { keys, hash } from './engine.mjs'
@@ -41,6 +41,7 @@ export function addresses(m, program, quote = NATIVE_MINT) {
     curve: P.bondingCurvePda(mint),
     pool: P.canonicalPumpPoolPdaWithQuote(mint, quote),
     config: P.feeSharingConfigPda(mint),
+    treasury: PublicKey.findProgramAddressSync([Buffer.from('budget-treasury-v2')], pk(program))[0],
     vault: PublicKey.findProgramAddressSync(
       [Buffer.from('budget'), mint.toBuffer()],
       pk(program),
@@ -56,6 +57,7 @@ export function instruction(program, actor, r, action, args = []) {
       : [r.platform, r.owner, r.community, r.worker].map(pk)
   if (action === 'run' && (r.timeout === CTO_SECONDS || paysHolders(r)))
     list.push(ctoAddress(program, mint), SystemProgram.programId)
+  if (action === 'run' && sharedFees(r)) list.push(addresses(r.mint, program).treasury)
   if (action === 'burn')
     list.push(
       mint,
@@ -71,7 +73,7 @@ export function instruction(program, actor, r, action, args = []) {
         i <= 1 ||
         (action !== 'init' &&
           i >= 5 &&
-          i < 11 &&
+          i < 12 &&
           !pubkey.equals(SystemProgram.programId)),
     })),
     data: Buffer.concat([u(r.nonce || 0), payload(action, r, args)]),
@@ -178,12 +180,13 @@ export async function inspect(m, c, quoteMint = null) {
         !poolData.isMayhemMode))
   )
   const identity = state ? await programIdentity(c.program, prog) : null
+  const recipient = sharedFees(state) ? a.treasury : a.vault
   const full = !!(
     matched &&
     identity?.verified &&
     state?.mint === m &&
     split.shareholders.length === 1 &&
-    split.shareholders[0].address.equals(a.vault) &&
+    split.shareholders[0].address.equals(recipient) &&
     split.shareholders[0].shareBps === 10000
   )
   const rent = state
@@ -257,13 +260,14 @@ export async function inspect(m, c, quoteMint = null) {
       full,
       matched,
       program: c.program,
-      vault: String(a.vault),
+      vault: String(recipient),
+      ledger: String(a.vault),
       config: String(a.config),
       state,
       mc,
       liquidity,
       realSolLamports: quoteMint ? null : real.toString(),
-      balance: state ? vault.lamports - rent : 0,
+      balance: sharedFees(state) ? state.proposed + state.reserved : state ? vault.lamports - rent : 0,
       route: bc.complete ? (poolData ? 'PumpSwap' : 'Migrating') : 'Pump.fun',
       creator: String(bc.creator),
       admin: split ? String(split.admin) : null,
@@ -461,7 +465,7 @@ export async function plan(c, f, actor, action, value) {
         mint,
         user,
         split.shareholders.map((s) => s.address),
-        shares(r, a.vault, flat),
+        shares(r, sharedFees(r) ? a.treasury : a.vault, flat),
         bc.complete,
       ),
     ]
@@ -503,7 +507,24 @@ export async function plan(c, f, actor, action, value) {
         !!(await conn.getAccountInfo(
           ata(NATIVE_MINT, P.ammCreatorVaultPda(a.config), true),
         )))
-    return [...sweeps, ...(await distribute(mint, user, split, shouldTransfer))]
+    const transfers = await distribute(mint, user, split, shouldTransfer)
+    if (sharedFees(r)) {
+      const pump = transfers.pop()
+      if (!pump.programId.equals(P.PUMP_PROGRAM_ID) || pump.keys.length !== 13 ||
+          !pump.keys[12].pubkey.equals(a.treasury) || !pump.data.equals(Buffer.from([255,203,19,79,244,68,8,159,0])))
+        throw Error('Unexpected Pump SOL distribution')
+      transfers.push(new TransactionInstruction({
+        programId: pk(c.program),
+        keys: [
+          {pubkey: user, isSigner:true, isWritable:true},
+          {pubkey: a.vault, isSigner:false, isWritable:true},
+          ...[a.curve,a.config,a.pool].map(pubkey=>({pubkey,isWritable:false,isSigner:false})),
+          ...pump.keys,
+        ],
+        data: Buffer.from('BDGCOL02!'),
+      }))
+    }
+    return [...sweeps, ...transfers]
   }
   if (!view.full || !encode(r).equals(encode(state)))
     throw Error('No verified vault route')
@@ -640,7 +661,7 @@ export async function launchIx(c, f) {
   }
   instructions.push(
     await sdk.createFeeSharingConfig({ creator: user, mint, pool: null }),
-    await update(mint, user, [user], shares(r, vault, flat), false, quote),
+    await update(mint, user, [user], shares(r, sharedFees(r) ? addresses(f.mint,c.program).treasury : vault, flat), false, quote),
   )
   if (f.deployment)
     instructions.push(...(await campaignIx(c, f, f.owner, 'activate')))

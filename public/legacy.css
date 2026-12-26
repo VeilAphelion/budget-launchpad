@@ -9558,6 +9558,17 @@ body:not([data-edition]) #desktop #nav #wallet[title="Connect wallet"]:is(:hover
 #form [data-pick="route"] .choices.withHolders{grid-template-columns:repeat(4,minmax(0,1fr))}
 #form [data-pick="route"] button[hidden]{display:none}
 @media(max-width:900px){#form [data-pick="route"] .choices.withHolders{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#form [data-pick="route"] .choices.withCreator{grid-template-columns:repeat(5,minmax(0,1fr))}
+#form #recipient input{font-family:var(--mono,monospace);width:100%;min-width:0;font-size:14px}
+#form #recipient{min-width:0}
+#form #recipient label{display:block;margin-top:14px}
+#form #conflict button{font:inherit;color:var(--mint,#78fadc);border:none;background:none;padding:0;margin-left:8px;text-decoration:underline}
+#launchDialog .kv>*{min-width:0;overflow-wrap:anywhere}
+@media(max-width:1100px){
+  #form [data-pick="route"] .choices.withCreator{grid-template-columns:repeat(6,minmax(0,1fr))}
+  #form [data-pick="route"] .choices.withCreator button{grid-column:span 2}
+  #form [data-pick="route"] .choices.withCreator button:nth-last-child(-n+2){grid-column:span 3}
+}
 
 #desktop #app button.walletLink, #desktop #app .tradeGrid .externalTrade button.tradeSubmit.walletLink{
   background:none;color:var(--mint);font-family:inherit;font-size:clamp(16px,1.25vw,20px);

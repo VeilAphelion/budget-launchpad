@@ -26,6 +26,8 @@ import {
   creatorTimeout,
   automaticCTO,
   paysHolders,
+  sharedFees,
+  SHARED_RETAIN,
   devBurnShare,
 } from './compatibility.mjs'
 import { terminal } from './markets.js'
@@ -743,7 +745,7 @@ const info = {
   name: ['Token name', ''],
   symbol: ['Ticker', ''],
   description: ['Description', ''],
-  community: ['Community wallet address', () => config.community],
+  community: ['Recipient wallet address', ''],
   devBps: ['Creator share (%)', 6000],
   salary: ['Salary limit (SOL)', 5],
   period: ['Pay period (seconds)', 604800],
@@ -946,7 +948,8 @@ function wireWizard(f, launch) {
     }
   b.insertAdjacentHTML(
     'beforeend',
-    '<div id="distribution"></div><p class="conflict" id="conflict" role="alert" hidden></p>' +
+    '<div id="distribution"></div>' +
+      '<label id="genesisReserve" hidden><input name="retainFees" type="checkbox" value="1" disabled> Keep all $BUDGET creator fees in the treasury. No payouts or withdrawals.</label>' +
       '<div id="feeRoutes"><input type="hidden" name="holderFees" value="1" disabled>' +
       picker('route', 'Where does the rest go?', routes, 0) +
       '<p id="buyHint" class="fine" hidden></p>' +
@@ -958,16 +961,18 @@ function wireWizard(f, launch) {
       '<div id="bands"><p class="fine">As market cap rises, the share targeted for buybacks falls from 90% to 70%, 50% and 30%. Your creator limit still applies. No reliable quote means no buyback.</p></div>' +
       '<input type="hidden" name="floor" value="5000"><input type="hidden" name="window" value="300">' +
       '<input type="hidden" name="slip" value="300">' +
-      '</div><div id="recipient"></div>' +
+      '</div><div id="recipient"></div><p class="conflict" id="conflict" role="alert" hidden></p>' +
       '<details class="extra" id="feeExample"><summary>See a payout example</summary><div id="splitSample"></div></details>',
   )
   // Both payout destinations disable buybacks. Only the explicit holder
   // choice sends holderFees, never a synthetic buyback instruction.
   f.elements.buyback.options[3].value = '0'
+  f.elements.buyback.options[4].value = '0'
   f.elements.buyback.closest('label').hidden = true
   connectPicker(f, 'route', routes, f.elements.buyback)
   const destinations = f.querySelector('[data-pick=route] .choices')
-  destinations.firstElementChild.after(destinations.lastElementChild)
+  destinations.firstElementChild.after(destinations.children[3])
+  destinations.prepend(destinations.lastElementChild)
   connectPicker(f, 'access', access, f.elements.kind)
   humanUnits(f)
   fourValues(f, 'thresholds', [
@@ -1072,7 +1077,7 @@ function wireWizard(f, launch) {
     )
     const rateLabel =
       (index === 2 || index === 0 ? 'up to ' : '') + netShare + '% to you'
-    const label = index === 7 ? 'Zero' : policies[index][0]
+    const label = d.retainFees ? 'Treasury reserve' : index === 7 ? 'Zero' : policies[index][0]
     const lockText = {
       0: 'Locked for ' + releaseTime(+d.duration),
       1:
@@ -1194,11 +1199,13 @@ function wireWizard(f, launch) {
         : index === 2
           ? kv('Lifetime limit', d.cap + ' SOL')
           : '') +
-      kv(
+      (d.retainFees ? kv('Held in treasury', '100% · no withdrawals') :
+       (index === 0 || index === 2) && share === 100 && !+d.buyback && !d.holderFees
+         ? kv('Creator wallet', creator) + kv(index === 0 ? 'After target' : 'Until the cap', 'All net fees to you') : kv(
         +d.buyback
           ? 'Buyback'
           : index === 8
-            ? 'Shared with'
+            ? 'Recipient'
             : index === 7
               ? 'Recipient'
               : 'Other fees',
@@ -1206,12 +1213,13 @@ function wireWizard(f, launch) {
           ? Number(
               ((100 - share) * (1 - config.platformBps / 10000)).toFixed(6),
             ) + '% · '
-          : '') + (+d.buyback ? routes[+d.buyback][0] : d.holderFees ? 'Token holders' : short(d.community)),
-      ) +
-      (index === 0 && +d.buyback
-        ? kv('Before target', 'All net fees go to buybacks')
+          : '') + (+d.buyback ? routes[+d.buyback][0] : d.holderFees ? 'Token holders' : d.community),
+      )) +
+      (index === 0
+        ? kv('Before target', 'All fees stay in the treasury')
+        : index === 2 ? kv('Above the limit', 'Retained without withdrawal')
         : '') +
-      kv('BUDGET fee', config.platformBps / 100 + '% of creator fees') +
+      (d.retainFees ? '' : kv('BUDGET fee', config.platformBps / 100 + '% of creator fees')) +
       (config.network ? '<p class="fine">' + feeNotice + '</p>' : '') +
       (config.priceRaw
         ? kv('Rule cost', config.priceRaw / 1e6 + ' BUDGET')
@@ -1764,6 +1772,27 @@ function builder(index) {
   $('#recipient').innerHTML = field('community')
   f.elements.community.placeholder = 'Solana wallet address'
   f.elements.community.spellcheck = false
+  f.elements.community.autocomplete = 'off'
+  f.elements.community.addEventListener('input', e => {
+    if (e.target.value !== e.target.value.trim()) e.target.value = e.target.value.trim()
+  })
+  let lastSplit = 6000
+  const setRoute = (idx) => {
+    f.elements.buyback.selectedIndex = idx
+    f.elements.buyback.dispatchEvent(new Event('change'))
+  }
+  // Creator is the already signed owner. Only Wallet asks for another address.
+  f.elements.buyback.addEventListener('change', (event) => {
+    if (!event.bubbles || ![0, 2].includes(i)) return
+    const raw = Number(f.elements.devBps.value)
+    const creator = f.elements.buyback.selectedIndex === 4
+    if (raw > 0 && raw < 10000) lastSplit = raw
+    if (creator || raw === 10000) {
+      const input = f.querySelector('[data-unit=devBps]')
+      input.value = creator ? '100' : String(lastSplit / 100)
+      input.dispatchEvent(new Event('input'))
+    }
+  })
   const updateStudio = studio(f, {
     config,
     ico,
@@ -1788,22 +1817,33 @@ function builder(index) {
     summary()
   }
   function setupChoices(el) {
-    const chosen = +el.buyback.value
-    const holders = (i === 7 && !chosen) || el.buyback.selectedIndex === 3
+    const genesis = i === 7 && el.symbol.value.toUpperCase() === 'BUDGET' &&
+      !!config.genesisWallet && (!config.network || (owner === config.genesisWallet && !config.budgetMint))
+    $('#genesisReserve').hidden = el.retainFees.disabled = !genesis
+    if (!genesis) el.retainFees.checked = false
+    const canPayCreator = i === 0 || i === 2
+    const solo = canPayCreator && el.buyback.selectedIndex === 4
+    const noRoute = el.retainFees.checked
+    $('#feeRoutes').hidden = el.buyback.disabled = noRoute
+    const chosen = noRoute ? 0 : +el.buyback.value
+    const holders = !noRoute && ((i === 7 && !chosen) || el.buyback.selectedIndex === 3)
     const holderButton = f.querySelector('[data-pick=route] [data-choice="3"]')
     holderButton.hidden = i === 7
     holderButton.parentElement.classList.toggle('withHolders', i !== 7)
     el.holderFees.disabled = !holders
     const first = f.querySelector('[data-pick=route] [data-choice="0"]')
-    const label = i === 7 ? 'Holders' : 'Creator'
+    const creatorButton = f.querySelector('[data-pick=route] [data-choice="4"]')
+    creatorButton.hidden = !canPayCreator
+    first.parentElement.classList.toggle('withCreator', canPayCreator)
+    const label = i === 7 ? 'Holders' : 'Wallet'
     if (first.dataset.route !== label) {
       first.dataset.route = label
       first.innerHTML = (i === 7 ? dialIcon('holders', 21) : symbolFor('wallet')) + label
       el.buyback.options[0].textContent = label
     }
-    $('#recipient').hidden = holders || !!chosen
+    $('#recipient').hidden = noRoute || holders || !!chosen || solo
     f.querySelector('[data-pick=pay] .choiceHelp').hidden = true
-    el.community.disabled = holders || !!chosen
+    el.community.disabled = $('#recipient').hidden
     el.community.required = !el.community.disabled
     const mode = el.kind.selectedIndex
     if (mode) {
@@ -1827,18 +1867,15 @@ function builder(index) {
     }
     const actual = payoutMode(values, i, config)
     const opts = optionsFor(values, actual, config)
-    el.community.closest('label').firstChild.textContent =
-      i === 8
-        ? 'Second creator wallet address'
-        : i === 7
-          ? 'Recipient wallet'
-          : 'Second creator wallet for remaining fees'
+    const remainder = Number(((10000 - +el.devBps?.value) / 100).toFixed(2))
+    el.community.closest('label').firstChild.textContent = 'Recipient wallet address' +
+      (remainder > 0 && remainder < 100 ? ' · ' + remainder + '% of net fees' : '')
     if (chosen) {
       const source =
         i === 7
           ? 'Use all net fees.'
           : i === 0
-            ? 'Use all net fees until the goal, then only the remainder.'
+            ? 'Fees wait until the target is verified. Then use the remainder after your share.'
             : 'Use fees left after your payout.'
       f.querySelector('[data-pick=route] .choiceHelp').textContent =
         source +
@@ -1900,9 +1937,13 @@ function builder(index) {
     for (let n = 1; n < 3; n++) block('route', n, blocked)
     $('#buyHint').hidden = !blocked
     $('#buyHint').textContent = blocked
-    route.querySelector('.choiceHelp').hidden = !chosen && !holders
+    route.querySelector('legend').textContent = canPayCreator ? 'Who receives the fees?' : i === 7 ? 'Where do the fees go?' : 'Where does the rest go?'
+    route.querySelector('.choiceHelp').hidden = !chosen && !holders && !solo
+    if (solo) route.querySelector('.choiceHelp').textContent =
+      (i === 0 ? 'Once the target is verified, all net fees go to your creator wallet' : 'All net fees go to your creator wallet up to the lifetime limit') +
+      (values.owner ? ' · ' + short(values.owner) : '') + '.'
     if (holders) route.querySelector('.choiceHelp').textContent =
-      (i === 7 ? 'All net fees' : i === 0 ? 'All net fees before the target and the remainder afterward' : 'Fees left after your payout') +
+      (i === 7 ? 'All net fees' : i === 0 ? 'After the target, fees left after your payout' : 'Fees left after your payout') +
       ' go to holders by token balance. The creator wallet is excluded. Checks run every 6 hours with a 1 SOL minimum.'
     if (i !== 7 && !(+values.devBps > 0 && +values.devBps <= 10000))
       return 'Choose your share above 0% or select Zero.'
@@ -2036,6 +2077,17 @@ function builder(index) {
     }
     $('#conflict').hidden = !conflict
     $('#conflict').textContent = conflict
+    if (conflict && el.invites && !el.invites.value.trim()) {
+      $('#conflict').textContent = 'Invite launch requires at least one buyer.'
+      const link = document.createElement('button')
+      link.type = 'button'
+      link.textContent = 'Edit launch type'
+      link.onclick = () => {
+        $('[data-step="1"]').click()
+        el.invites.focus()
+      }
+      $('#conflict').append(link)
+    }
     $('#submit').disabled = !!conflict || !!f.dataset.sending
     const caption = f.dataset.sending
       ? 'Preparing…'
@@ -2052,7 +2104,7 @@ function builder(index) {
       $('#submit').innerHTML = caption === 'Connect wallet' ? caption : speedMark(caption, 'review')
     }
     const maxShare = i === 2 && +el.buyback.value ? Math.min(dev, 70) : dev
-    $('#splitSample').innerHTML = validShare
+    $('#splitSample').innerHTML = el.retainFees.checked ? '<p>1 SOL stays in the shared treasury, credited to $BUDGET.</p>' : validShare
       ? example(f, config.platformBps, i)
       : '<p>Choose a positive creator share or select Zero.</p>'
     updateStudio({
@@ -2067,6 +2119,12 @@ function builder(index) {
   }
   f.oninput = (event) => {
     if (event.target.id === 'mode') return
+    if (event.target.dataset?.unit === 'devBps' && (i === 0 || i === 2)) {
+      const share = +f.elements.devBps.value
+      if (share > 0 && share < 10000) lastSplit = share
+      if (share === 10000 && f.elements.buyback.selectedIndex !== 4) setRoute(4)
+      if (share < 10000 && f.elements.buyback.selectedIndex === 4) setRoute(0)
+    }
     summary()
   }
   f.onchange = (e) => {
@@ -2082,10 +2140,8 @@ function builder(index) {
     delete form.file
     if (oldIndex === 7) form.devBps = oldShare
     i = +t.value
-    if (i === 7) {
-      f.elements.buyback.selectedIndex = 0
-      f.elements.buyback.dispatchEvent(new Event('change'))
-    }
+    if (i === 7 || i === 8 || oldIndex === 7) setRoute(0)
+    if ((i === 0 || i === 2) && +form.devBps === 10000) setRoute(4)
     if (i === 8 && !(+form.devBps > 0 && +form.devBps < 10000))
       delete form.devBps
     draw()
@@ -2427,6 +2483,8 @@ function ctoInfo(p) {
 }
 function policyIntro(p) {
   const r = p.state
+  if (r.terms === SHARED_RETAIN)
+    return '<h3>Treasury reserve</h3><p>All creator fees stay in the shared treasury. This rule has no withdrawal or payout.</p>'
   const rule = displayedMode(p)
   const title = policies[rule]?.[0] || p.mode
   const remaining = (10000 - r.platformBps) / 100
@@ -2434,8 +2492,8 @@ function policyIntro(p) {
     ? ([1, 3].includes(p.deployment.buyback) ? 'buybacks and burns' : 'buybacks and locks')
     : paysHolders(r) ? 'eligible holders of this token, by balance' : 'the designated wallet'
   const text = {
-    0: 'Creator payouts depend on verified market cap and liquidity targets.',
-    2: 'Once the creator reaches the lifetime limit, remaining fees go to ' + route + '.',
+    0: sharedFees(r) ? 'All fees wait in the treasury until the target is verified. The first payout includes accumulated fees.' : 'Creator payouts depend on verified market cap and liquidity targets.',
+    2: sharedFees(r) ? 'Creator earnings stop at the lifetime limit. Excess fees stay in the treasury without withdrawal.' : 'Once the creator reaches the lifetime limit, remaining fees go to ' + route + '.',
     7: 'The creator earns nothing. ' + remaining + '% of creator fees goes to ' + route + '.',
     8: 'The creator gets a fixed share. The rest of the net fees go to ' + route + '.',
   }[rule]
@@ -2553,7 +2611,9 @@ function details(p) {
           'Buyback',
           [1, 3].includes(p.deployment.buyback) ? 'Buy & burn' : 'Buy & lock',
         )
-      : paysHolders(r) ? kv('Distribution', 'Token holders') : displayedMode(p) === 9
+      : paysHolders(r) ? kv('Distribution', 'Token holders')
+      : r.terms === SHARED_RETAIN ? kv('Distribution', 'Retained in treasury')
+      : sharedFees(r) && r.devBps === 10000 ? kv('Creator wallet', short(r.owner)) : displayedMode(p) === 9
         ? ''
         : kv(
             p.ctoAddress
@@ -2584,10 +2644,11 @@ function details(p) {
             : '100% to PDA requested',
     ) +
     kv('Platform wallet', r.platform) +
-    (paysHolders(r) ? '' : kv('Community', p.deployment?.treasury || r.community)) +
+    (paysHolders(r) || r.terms === SHARED_RETAIN || (sharedFees(r) && r.devBps === 10000) || p.deployment?.buyback ? '' : kv('Recipient wallet', p.deployment?.treasury || r.community)) +
     (p.deployment ? kv('Launch PDA', r.community) : '') +
     kv('Creator', r.owner) +
-    (flat ? '' : kv('PDA', p.vault)) +
+    (flat ? '' : kv(sharedFees(r) ? 'Shared treasury' : 'PDA', p.vault)) +
+    (sharedFees(r) && chain?.ledger ? kv('Mint ledger', chain.ledger) : '') +
     '</details><details><summary>All rules and recipients</summary><pre>' +
     esc(
       JSON.stringify(
@@ -2652,7 +2713,7 @@ function details(p) {
           act('deposit', 'Add SOL') +
           '</div>') +
     '<div class="actions">' +
-    ((!net && !p.labId) || (!flat && chain?.ruleMatch)
+    (r.terms !== SHARED_RETAIN && !(sharedFees(r) && r.target && !r.stage && !chain?.cto?.expired) && ((!net && !p.labId) || (!flat && chain?.ruleMatch))
       ? act('run', flat ? 'Distribute fees' : 'Execute payout')
       : '') +
     (!net && !p.labId

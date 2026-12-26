@@ -27,6 +27,7 @@ bank/*.so
 !/bank/wallet.cjs
 !/bank/treasury.mjs
 !/bank/verify.ps1
+!/bank/restore.mjs
 !/bank/vm.py
 !/bank/report.json
 /readiness.json

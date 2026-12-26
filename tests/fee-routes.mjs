@@ -87,13 +87,18 @@ for (const [mode, terms] of [
     const gross = p.balance
     assert.ok(gross > 0)
     const net = gross - Math.floor(gross * config.platformBps / 10000)
-    const payout = mode === 'Milestone Fees' ? 0 :
-      Math.min(Math.floor(net*0.6), mode === 'Dev Cap' ? 1000000 : Infinity)
+    if (mode === 'Milestone Fees') {
+      await assert.rejects(run('run', {}), /Simulation blocked|not unlocked/)
+      assert.equal(p.state.paid, 0)
+      assert.equal(p.state.proposed, gross)
+      continue
+    }
+    const payout = Math.min(Math.floor(net*0.6), mode === 'Dev Cap' ? 1000000 : Infinity)
     await run('run', {})
     assert.equal(p.state.paid, payout)
-    assert.equal(p.chain.cto.credited, net-payout)
+    assert.equal(p.chain.cto.credited, net-Math.floor(net*0.6))
     assert.equal(p.chain.cto.address, p.ctoAddress)
-    assert.equal(p.balance, 0)
+    assert.equal(p.balance, Math.floor(net*0.6)-payout)
     console.log(mode, 'holders', dev, 'OK')
   }
 }
@@ -141,7 +146,7 @@ for (const [mode, terms] of [
       ['distribute', {}],
       ['run', {}],
     ]) {
-      if (action === 'run' && mode === 'Dev Cap') break
+      if (action === 'run' && ['Dev Cap','Milestone Fees'].includes(mode)) break
       token = await api('action/' + token.mint, {
         action,
         actor: config.voters[1],
@@ -149,7 +154,10 @@ for (const [mode, terms] of [
         seq: token.events.length,
       })
     }
-    if (mode !== 'Dev Cap') assert.ok(token.campaign.buyFund > 0)
+    if (mode === 'Milestone Fees') {
+      assert.ok(token.balance > 0)
+      assert.equal(token.campaign.buyFund, 0)
+    } else if (mode !== 'Dev Cap') assert.ok(token.campaign.buyFund > 0)
     console.log(mode, buyback, 'OK')
   }
 }

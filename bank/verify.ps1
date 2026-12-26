@@ -9,7 +9,7 @@ $hash=(Get-FileHash ../budget.so).Hash
 if ((Get-FileHash budget.so).Hash -ne $hash) {throw 'VM binary mismatch'}
 $results=@()
 if(!$Cases) {
- $Cases='normal static market salary switch cto ctoDisabled ctoExtended ctoFuture ctoMarket escrow multisig burn keeper devlock linear steps private auto50 auto10 refund deadline nft conditions auction partial expiration earn holder takeover rollback dynamic permanent devwallet devburn devportion poolwallet poolburn poolportion sharing-burn sharing-lock milestones-burn milestones-lock zero-burn zero-lock' -split ' '
+ $Cases='normal shared static market salary switch cto ctoDisabled ctoExtended ctoFuture ctoMarket escrow multisig burn keeper devlock linear steps private auto50 auto10 refund deadline nft conditions auction partial expiration earn holder takeover rollback dynamic permanent devwallet devburn devportion poolwallet poolburn poolportion sharing-burn sharing-lock milestones-burn milestones-lock zero-burn zero-lock' -split ' '
  if($Browser){$Cases='browser browserwallet browserlock browserburn browserportion' -split ' '}
 }
 foreach($case in $Cases){

@@ -1,5 +1,5 @@
 import { scheduledAmount, windowStart } from './cto-policy.mjs'
-import { CTO_SECONDS, paysHolders } from './compatibility.mjs'
+import { CTO_SECONDS, paysHolders, sharedFees } from './compatibility.mjs'
 import { demo, hash, step, shares, rules, modes, num } from './engine.mjs'
 import { addresses } from './chain.mjs'
 export const now = () => Math.floor(Date.now() / 1000)
@@ -35,7 +35,8 @@ export function verify(p) {
 export function launch(f, c) {
   const policy = rules(f, c)
   const state = step('init', policy, f.owner, now(), 0).state
-  const vault = String(addresses(f.mint, c.program).vault)
+  const a = addresses(f.mint, c.program)
+  const vault = String(sharedFees(policy) ? a.treasury : a.vault)
   const p = {
     name: f.name,
     symbol: f.symbol,

@@ -1,4 +1,5 @@
 import { releaseIssues, checkIdentity } from './release-config.mjs'
+import { bindBudgetMint } from './ops/budget-binding.mjs'
 import { dailyBudget, payerCost } from './operator-budget.mjs'
 import { registry } from './registry.mjs'
 import { eligibleLaunch, journal, bounded } from './keeper-state.mjs'
@@ -192,15 +193,16 @@ async function main() {
   if (e.MODE !== 'wallet' || !e.KEEPER_MINTS || !e.OPERATOR)
     throw Error('Explicit operator and mint allowlist required')
   const network = await assertNetwork(conn, e.SOLANA_GENESIS || mainnet)
+  const budgetMint = await bindBudgetMint(e, conn, inspect)
   if (e.KEEPER_SEND === 'enabled') {
-    const errors = releaseIssues(e, fs.readFileSync('budget.so'), {
+    const errors = releaseIssues({ ...e, BUDGET_MINT: budgetMint }, fs.readFileSync('budget.so'), {
       operator: true,
     })
     if (errors.length) throw Error(errors.join(', '))
   }
   const c = {
     program: String(pk(e.PROGRAM_ID)),
-    budgetMint: e.BUDGET_MINT,
+    budgetMint,
     delivery: e.KEEPER_DELIVERY === 'enabled',
     holders: e.KEEPER_CTO === 'enabled',
     witnesses: [e.CTO_SNAPSHOT_A, e.CTO_SNAPSHOT_B],

@@ -25,7 +25,7 @@ const captions = {
     2: ['cap', 'Set a lifetime cap'],
     7: ['zero', 'Take no creator fees'],
   },
-  route: { 0: ['wallet'], 1: ['burn'], 2: ['lock'], 3: ['holders'] },
+  route: { 0: ['wallet'], 1: ['burn'], 2: ['lock'], 3: ['holders'], 4: ['wallet'] },
   devAction: {
     1: ['lock', 'Set an unlock rule'],
     2: ['burn', 'Destroy a share'],
@@ -500,12 +500,12 @@ export function studio(
       const platform = config.platformBps / 100
       const mine = Number((maxShare * (1 - platform / 100)).toFixed(6))
       const rest = Number((100 - mine - platform).toFixed(6))
-      const route = +el.buyback.value
+      const route = el.buyback.disabled ? 0 : +el.buyback.value
       const variable = i === 0 || i === 2
       const valid =
         validShare && !(i === 8 && (maxShare <= 0 || maxShare >= 100))
       const header = variable ? 'Maximum creator share' : 'Creator fee split'
-      facts += valid
+      facts += el.retainFees.checked ? kv('Treasury reserve', '100% · no payouts') : valid
         ? '<div class="receipt"><strong>' +
           header +
           '</strong><div class="feeMeter" aria-hidden="true"><i style="width:' +
@@ -516,12 +516,16 @@ export function studio(
           platform +
           '%"></i></div>' +
           kv(variable ? 'You · up to' : 'You', mine + '%') +
-          kv(
-            (route ? routes[route][0] : !el.holderFees.disabled ? 'Token holders' : 'Second creator') +
+          (rest === 0 ? '' : kv(
+            (route ? routes[route][0] : !el.holderFees.disabled ? 'Token holders' : 'Recipient wallet') +
               (variable ? ' · at least' : ''),
             rest + '%',
-          ) +
+          )) +
+          (!el.community.disabled && el.community.validity.valid
+            ? kv('Recipient', esc(el.community.value.slice(0,5) + '…' + el.community.value.slice(-5)))
+            : '') +
           kv('BUDGET', platform + '%') +
+          (i === 0 ? kv('Before target', 'Held in treasury') : i === 2 ? kv('Excess fees', 'Retained') : '') +
           '</div>'
         : '<p>Check your percentage.</p>'
       if (config.priceRaw)

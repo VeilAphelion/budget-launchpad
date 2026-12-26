@@ -38,14 +38,14 @@ export function ruleExamples(platformBps) {
       'Milestones',
       'Unlock your share at a verified $50K market cap with enough liquidity.',
       `0 → ${net} SOL`,
-      '100% share · before and after target',
+      '100% share · accumulated fees unlock at target',
       0,
     ],
     [
       'Limit',
       'Stop earning at 5 SOL. You’ve already received 4.60 SOL.',
       `${amount(Math.min(4000, remaining))} SOL`,
-      'Last payout before the cap',
+      'Excess stays in the treasury',
       2,
     ],
     [
@@ -57,9 +57,9 @@ export function ruleExamples(platformBps) {
     ],
     [
       'Sharing',
-      'Keep 60% of net fees and route the remaining 40% to a second creator.',
+      'Keep 60% of net fees and send 40% to the wallet you choose.',
       `${amount(remaining * 0.6)} SOL`,
-      `Second creator gets ${amount(remaining * 0.4)} SOL`,
+      `Recipient gets ${amount(remaining * 0.4)} SOL`,
       8,
     ],
   ]

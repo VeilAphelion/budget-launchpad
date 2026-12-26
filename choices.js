@@ -17,13 +17,13 @@ export const access = [
 export const policies = [
   [
     'Milestones',
-    'Unlock your share when the program first verifies your market cap target.',
+    'All fees accumulate until the verified target. Then the program splits the balance. Set your share to 100% to receive all net fees.',
   ],
   [
     'Salary',
     'Earn up to a set amount each week. Extra fees go to a second wallet.',
   ],
-  ['Limit', 'Stop getting paid once you reach your lifetime limit.'],
+  ['Limit', 'Stop at your lifetime cap. The excess stays in the treasury without withdrawal.'],
   [
     'Check-ins',
     'The creator signs a check-in before each deadline. Miss one and creator payouts stop permanently. No team vote is needed by default.',
@@ -45,7 +45,7 @@ export const policies = [
   ['Standard', 'Legacy creator payout.'],
 ]
 export const routes = [
-  ['Creator', 'Send the remaining fees to the creator wallet you specify.'],
+  ['Wallet', 'Choose the Solana wallet that receives the other share.'],
   [
     'Buy & burn',
     'Use the remaining fees to buy this token and permanently destroy the purchased tokens.',
@@ -55,6 +55,7 @@ export const routes = [
     'Buy this token and keep it locked permanently. The tokens still exist but cannot be sold.',
   ],
   ['Holders', 'Distribute the remaining fees by token balance.'],
+  ['Creator', 'Pay the connected creator wallet.'],
 ]
 export function picker(
   key,
@@ -172,7 +173,7 @@ export function humanUnits(root) {
 export function example(f, platform, i) {
   const get = (k) => Number(f.elements[k]?.value || 0)
   const dev = i === 7 ? 0 : get('devBps')
-  const buy = !!get('buyback')
+  const buy = !f.elements.buyback.disabled && !!get('buyback')
   const base = ((1 - platform / 10000) * dev) / 10000
   const salary = get('salary'),
     cap = get('cap')
@@ -183,16 +184,17 @@ export function example(f, platform, i) {
     buy && i === 2 ? (1 - platform / 10000) * 0.7 : Infinity,
   )
   const fmt = (n) => Number(n.toFixed(6)) + ' SOL'
-  const left = 1 - platform / 10000 - rate
+  const retained = i === 2 ? Math.max(0, Math.min(base, buy ? (1 - platform / 10000) * 0.7 : Infinity) - rate) : 0
+  const left = 1 - platform / 10000 - rate - retained
   const note =
+    i === 0 ? 'All fees stay in the treasury until the target. This example shows the split after it unlocks.' :
+    i === 2 ? 'Creator earnings above the cap stay in the treasury. Later net fees stay there too.' :
     !f.elements.holderFees.disabled
       ? 'The holder reserve receives the remainder after the platform fee and any creator payout.'
       : salary
         ? 'At the start of a pay period, available fees go to the creator up to the limit. Any excess follows the overflow rule.'
         : buy && i !== 2
-          ? i === 0
-            ? 'After the target is reached. Before that, all net fees go to buybacks.'
-            : 'The buyback reserve waits for a verified price.'
+          ? 'The buyback reserve waits for a verified price.'
           : i === 8 && dev > 0
             ? 'Your share and the other wallet’s share are fixed at launch.'
             : buy
@@ -210,16 +212,17 @@ export function example(f, platform, i) {
     (i >= 7 ? '' : ' · up to') +
     '</span>' +
     fmt(rate) +
-    '</div><div><span>' +
-    (buy
+    '</div>' +
+    (left > 0.0000001 ? '<div><span>' + (buy
       ? 'Buyback reserve'
       : !f.elements.holderFees.disabled
         ? 'Token holders'
-         : 'Second creator') +
+         : 'Recipient wallet') +
     (i >= 7 ? '' : ' · at least') +
     '</span>' +
-    fmt(left) +
-    '</div><p>' +
+    fmt(left) + '</div>' : '') +
+    (retained ? '<div><span>Retained</span>' + fmt(retained) + '</div>' : '') +
+    '<p>' +
     note +
     ' No fees means no payouts.</p></div>'
   )

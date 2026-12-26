@@ -1,4 +1,4 @@
-import { paysHolders } from './compatibility.mjs'
+import { paysHolders, sharedFees, SHARED_RETAIN } from './compatibility.mjs'
 import { speedMark } from './speed.js'
 import { tokenSeal } from './instruments.js'
 import { symbolFor, highlight } from './signal.js'
@@ -238,9 +238,16 @@ export function mountDashboard(
     const available = vault(p)
     const limit = r.cap || r.salary
     const link = `<a class="button" href="#token/${id}">${draft(p) ? 'Continue setup' : 'Open token'} ${symbolFor('arrow')}</a>`
-    let rules = row('Fee rule', badge(p))
+    const waiting = sharedFees(r) && r.target && !r.stage && !ct?.expired
+    let rules = row('Fee rule', r.terms === SHARED_RETAIN ? 'Treasury reserve' : badge(p))
+    if (sharedFees(r)) rules += row('Shared treasury', copy(p.vault, 'treasury'))
     if (!flat(p)) {
-      rules += row('Platform fee', r.platformBps / 100 + '%')
+      if (r.terms !== SHARED_RETAIN) rules += row('Platform fee', r.platformBps / 100 + '%')
+      if (sharedFees(r) && r.terms !== SHARED_RETAIN && !paysHolders(r) && !p.deployment?.buyback) {
+        const solo = r.devBps === 10000
+        rules += row(solo ? 'Creator wallet' : 'Recipient wallet',
+          copy(solo ? p.owner : p.deployment?.treasury || r.community, 'recipient'))
+      }
       rules += row(
         ct?.expired ? 'Creator after takeover' : 'Creator share of net fees',
         ct?.expired ? '0%' : (r.target ? 'Up to ' : '') + r.devBps / 100 + '%',
@@ -263,7 +270,7 @@ export function mountDashboard(
         if (reserve) rules += row('Holder vault', amount(reserve.credited - reserve.paid))
       }
       if (r.reserved || r.burn)
-        rules += row('Reserved', amount(r.reserved + r.burn))
+        rules += row(sharedFees(r) ? 'Retained · no withdrawal' : 'Reserved', amount(r.reserved + r.burn))
       if (p.deployment?.buyback)
         rules += row(
           'Buyback',
@@ -299,7 +306,7 @@ export function mountDashboard(
      ${note ? `<p class="pfNotice">${esc(note)}</p>` : ''}
      <div class="pfActions">
      ${ok && p.chain ? action('distribute', direct ? 'Distribute at Pump' : 'Move fees from Pump', !p.quoteMint && !p.chain.pending) : ''}
-     ${ok && !direct ? action('run', speedMark('Distribute fees', 'split'), !available) : ''}
+     ${waiting ? '<span>Held until target</span>' : ok && !direct && r.terms !== SHARED_RETAIN ? action('run', speedMark('Distribute fees', 'split'), !available) : ''}
      ${check ? action('heartbeat', speedMark('Check in', 'check')) : ''}
      </div>
      <details class="pfRuleDetail" ${opened.get(selected + 'pfRuleDetail') ? 'open' : ''}><summary>Fee settings</summary>${rules}</details>

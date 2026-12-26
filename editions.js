@@ -39,7 +39,7 @@ function stone() {
     </div>
   </section>
   <section class="stoneIndex" aria-label="Launch options">
-    <dl><div><dt>Launch types</dt><dd>3</dd></div><div><dt>Fee rules</dt><dd>4</dd></div><div><dt>Vault per token</dt><dd>1</dd></div></dl>
+    <dl><div><dt>Launch types</dt><dd>3</dd></div><div><dt>Fee rules</dt><dd>4</dd></div><div><dt>Shared treasury</dt><dd>1</dd></div></dl>
     <div class="stoneModes"><div>Launch options<a href="#docs">Read the docs ${arrow}</a></div><nav aria-label="Launch guides">${modes()}</nav></div>
   </section>`
 }
@@ -83,7 +83,7 @@ function guide(light) {
     <h2>How BUDGET works</h2>
     <div class="editionSteps">
       <a href="#docs/purchase"><h3>First purchase ${arrow}</h3><p>Launch publicly, invite wallets to buy together or reserve the first buy for BUDGET holders. After launch, anyone can trade on Pump.fun.</p></a>
-      <a href="#docs/overview"><h3>Token vault ${arrow}</h3><p>Each token has its own Solana vault. It receives creator fees on Pump.fun and keeps collecting them after the move to PumpSwap.</p></a>
+      <a href="#docs/overview"><h3>Shared treasury ${arrow}</h3><p>The same Solana address collects creator fees from Pump.fun and PumpSwap. Each token has its own balance and payout rules.</p></a>
       <a href="#docs/rules"><h3>Payout rules ${arrow}</h3><p>Share creator fees, cap your earnings, tie payouts to milestones or take nothing. The program checks your rule before each payout.</p></a>
     </div>
     ${light ? `<aside><h3>The original Budget Program</h3><p>${history}</p><a href="#docs/origin">Read the story ${arrow}</a></aside>` : ''}

@@ -125,6 +125,7 @@ async function go() {
     dep('@solana/web3.js')
   const c = {
     program: String(pid),
+    sharedTreasury: process.argv[2] === 'shared',
     platform: (await import('../treasury.mjs')).platform,
     platformBps: 500,
   }
@@ -156,6 +157,7 @@ async function go() {
     (_, n) => Keypair.fromSeed(hash('local-only-group-' + n)),
   )
   const cases = {
+    shared: { devBps: 6000 },
     escrow: {
       job: 0.005,
       worker: String(b),
@@ -1181,6 +1183,33 @@ async function go() {
   }
   await execute(buyer, 'buy', '2')
   await execute(buyer, 'sell', '500000')
+  if (kind === 'shared') {
+    const { addresses, distribute } = await import('../chain.mjs')
+    const { recoveryInstruction } = await import('../ops/reconcile.mjs')
+    const { treasury } = addresses(f.mint, c.program)
+    const { split } = await inspect(f.mint, c)
+    const direct = await distribute(mint, r, split, false)
+    const steps = await plan(c, f, String(r), 'distribute')
+    const outside = await unsigned([...steps.slice(0,-1), ...direct], r)
+    const tx = VersionedTransaction.deserialize(Buffer.from(outside.raw,'base64'))
+    tx.sign([relayer])
+    const signature = dep('bs58').encode(tx.signatures[0])
+    const before = (await get(treasury))?.lamports || 0
+    await submit(outside, [relayer])
+    const amount = (await get(treasury)).lamports - before
+    assert.ok(amount > 0)
+    assert.equal((await inspect(f.mint,c)).view.balance, 0)
+    const signers = ['cto-a','cto-b'].map(k=>Keypair.fromSeed(hash('local-only:'+k)))
+    c.witnesses=signers.map(s=>s.publicKey)
+    const credit = (n) => unsigned([recoveryInstruction(c,r,f.mint,signature,n)],r)
+    await assert.rejects(credit(amount+1))
+    await submit(await credit(amount),[relayer,...signers])
+    assert.equal((await inspect(f.mint,c)).view.balance, amount)
+    await assert.rejects(credit(amount))
+    await execute(relayer,'run')
+    assert.equal((await inspect(f.mint,c)).view.balance, 0)
+    return
+  }
   if (kind === 'keeper') {
     const { cycle } = await import('../keeper.mjs')
     const { launch } = await import('../sandbox.mjs')

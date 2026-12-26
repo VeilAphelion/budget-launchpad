@@ -5,10 +5,12 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test tests/*.test.mjs",
+    "test:launches": "node tests/launch-matrix.mjs",
     "ui": "node tests/ui.mjs",
     "build": "node build.mjs",
     "keeper": "node keeper.mjs",
     "treasury": "node ops/treasury-server.mjs",
+    "watch:budget": "node ops/watch-budget.mjs",
     "preflight": "node preflight.mjs",
     "check": "node --test tests/*.test.mjs && node preflight.mjs"
   },

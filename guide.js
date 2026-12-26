@@ -9,9 +9,9 @@ function chapters(c) {
       'overview',
       'How it works',
       'index',
-      `<p>Each token has its own Solana vault. You set the rules at launch.</p>
+      `<p>One Solana treasury collects creator fees for new launches. The program tracks a separate balance and fee rule for every token.</p>
  <ol><li><b>Launch.</b> Choose the first buyers and fee rule, then sign the launch on Pump.fun. If launch fails, network and setup costs may still apply.</li>
- <li><b>Collect.</b> On verified launches, all creator fees go to the vault, including after migration to PumpSwap. The standard split admin gives up control.</li>
+ <li><b>Collect.</b> Pump sends 100% of creator fees to the shared treasury, including after migration to PumpSwap. The Pump split admin gives up control. Check the commitment passport for the program’s upgrade authority.</li>
  <li><b>Pay out.</b> Anyone can trigger a payout. The program checks the rules and distributes available fees. No fees means no payout.</li></ol>
  ${feeSample(c.platformBps)}
  <a href="https://github.com/pump-fun/pump-public-docs/blob/main/docs/instructions/CREATOR_FEE_SHARING.md">Pump fee sharing ↗</a>`,
@@ -32,15 +32,15 @@ function chapters(c) {
       `<dl>${[
         [
           'Sharing',
-          'Send a fixed percentage of each net payout to the creator. For Sharing, Milestones and Limit you can direct the remainder to a second creator, eligible holders, or a buyback with burning or locking.',
+          'Choose your share and enter the recipient wallet for the rest, or select holders or a buyback. For Milestones and Limit, choose Creator to send 100% of eligible net fees to your own wallet.',
         ],
         [
           'Limit',
-          'Stop creator payouts at a lifetime cap. Only fees in this vault count toward the cap.',
+          'Stop payouts at a lifetime cap for this token. Any excess creator share and future net fees stay in the treasury without withdrawal.',
         ],
         [
           'Milestones',
-          'The first verified market cap at or above the target with enough liquidity unlocks the creator share. It stays unlocked if the market cap falls.',
+          'Fees accumulate until a verified market cap reaches the target with enough liquidity. The first payout splits the full balance. A later dip does not reverse the unlock. A missed seven-day check-in still transfers net fees to holders.',
         ],
         [
           'Zero',
@@ -82,7 +82,7 @@ function chapters(c) {
  <p>For example, two people could agree that a designated reviewer would sign to release a payment. A different plan could require a timestamp signed by a specific account. Reaching the date alone didn’t move funds. Someone had to submit the evidence in a transaction.</p>
  <p>The code also supported checking an account’s address, the program that owned it and a fingerprint of its data. These checks let a payment depend on the state of another program.</p>
  <p>On June 8, 2021, Solana’s maintainers merged the removal of the Budget Program during a code cleanup. The original source is still available in earlier releases.</p>
- <p>Today’s BUDGET is an independent implementation for token launches. Each mint has a vault that receives creator fees. For example, if a creator sets a lifetime cap, the program checks how much has already been paid before releasing more. Once the cap is reached, the remaining fees follow the other route chosen at launch.</p>
+ <p>Today’s BUDGET is an independent implementation for token launches. One treasury receives creator fees and records how much belongs to each token. For example, if a creator sets a lifetime cap, the program checks how much has already been paid before releasing more. Once that creator reaches the cap, future net fees stay in the treasury under that token’s record.</p>
  <a href="https://github.com/solana-labs/solana/blob/v1.6.9/programs/budget/src/budget_expr.rs">Original payment rules ↗</a> · <a href="https://github.com/solana-labs/solana/pull/17816">Removal on GitHub ↗</a>`,
     ],
   ]

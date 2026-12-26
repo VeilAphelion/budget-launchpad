@@ -1,5 +1,6 @@
-import { paysHolders } from './compatibility.mjs'
+import { paysHolders, sharedFees, awaitingTarget, SHARED_RETAIN } from './compatibility.mjs'
 import {checkBudgetMint} from './budget-mint.mjs'
+import { bindBudgetMint } from './ops/budget-binding.mjs'
 import {treasuryStatus} from './treasury.mjs'
 import { remember, recoverIssue } from './receipts.mjs'
 import { releaseIssues, checkIdentity } from './release-config.mjs'
@@ -57,6 +58,8 @@ const env = process.env,
   network = env.MODE === 'wallet'
 const config = {
   ...settings,
+  sharedTreasury: true,
+  genesisWallet: network ? env.BUDGET_GENESIS_WALLET || null : settings.owner,
   platformBps: num(env.PLATFORM_BPS ?? 500),
   network,
   modes,
@@ -78,7 +81,8 @@ if (network) {
     oracle: env.ORACLE || null,
   })
   if (env.TEST_DB !== 'yes') {
-    const issues = releaseIssues(env, fs.readFileSync('budget.so'))
+    config.budgetMint = (await bindBudgetMint(env, conn, inspect)) || null
+    const issues = releaseIssues({ ...env, BUDGET_MINT: config.budgetMint }, fs.readFileSync('budget.so'))
     if (issues.length) throw Error(issues.join(', '))
     const treasury = await treasuryStatus(conn)
     if (treasury.balance < treasury.minimum) throw Error('Platform treasury not funded for rent')
@@ -291,6 +295,10 @@ async function create(b) {
     description = String(b.description || '').slice(0, 500)
   if (!name || Buffer.byteLength(name) > 32 || !/^[A-Z0-9]{1,10}$/.test(symbol))
     throw Error('Name up to 32 bytes and ticker up to 10 letters or digits')
+  if (b.retainFees && (b.retainFees !== '1' || symbol !== 'BUDGET' ||
+      (network ? b.owner : config.owner) !== config.genesisWallet ||
+      (network && config.budgetMint)))
+    throw Error('Treasury accumulation is only available for the initial BUDGET launch')
   const labId = String(Keypair.generate().publicKey)
   const mint = network ? pk(b.mint).toString() : demo(labId)
   if (items.some((x) => x.mint === mint)) throw Error('Draft already exists')
@@ -347,6 +355,7 @@ async function create(b) {
       genesis: config.genesis,
     }
   }
+  if (network && !sharedFees(p.policy)) throw Error('New launches require the shared treasury')
   const d = makePlan(config, p, b)
   if (network && p.quoteMint) throw Error('Platform treasury supports SOL fees only')
   if (d) {
@@ -581,7 +590,7 @@ async function dispatch(url, b, get) {
         view.matched &&
         JSON.stringify(view.shares) === JSON.stringify(p.shares)
       const sigs = await conn.getSignaturesForAddress(
-        pk(view.full ? view.vault : view.config),
+        pk(view.full ? view.ledger : view.config),
         { limit: 20 },
         'finalized',
       )
@@ -632,9 +641,14 @@ async function dispatch(url, b, get) {
       return { waiting: false }
     }
     if (!get && op === 'prepare') {
+      // The platform mint was necessarily unknown when its own reserve was
+      // signed. Keep every other setting pinned after it becomes active.
+      const activatedReserve = p.policy?.terms === SHARED_RETAIN &&
+        p.mint === config.budgetMint && p.launchSignature && !config.priceRaw
       if (
         !p.settings ||
-        Object.entries(p.settings).some(([k, v]) => config[k] !== v)
+        Object.entries(p.settings).some(([k, v]) => config[k] !== v &&
+          !(activatedReserve && k === 'budgetMint' && v === null))
       )
         throw Error('Network or pricing differs from signed draft')
       if (!verify(p)) throw Error('Policy record mismatch')
@@ -758,7 +772,7 @@ if (!network) {
       if (!(
         holderWorkDue(x, Math.floor(Date.now() / 1000)) ||
         p.chain?.pending > 0 ||
-        p.balance > p.state.reserved + p.state.burn
+        (!awaitingTarget(p.state, Date.now()/1000) && p.balance > p.state.reserved + p.state.burn)
       ))
         continue
       exclusive(p.mint, async () => {
