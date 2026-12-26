@@ -69,7 +69,7 @@
   <pre id="state">Checking treasury balance…</pre>
   <hr />
   <p>
-    Only the platform’s SOL is available here. The owner pays the network fee.
+    Only the platform’s SOL is available here. The owner pays the network fee and Jito tip.
     Check all addresses and amounts in your wallet before signing.
   </p>
   <label for="rows"
@@ -84,8 +84,8 @@
   ></textarea>
   <button id="check">Review transfer</button>
   <pre id="result" role="status"></pre>
-  <button id="send" hidden>Sign and send in wallet</button>
+  <button id="send" hidden>Sign and send via Jito</button>
   <p id="notice"></p>
   <script src="/web3.js"></script>
-  <script src="/review.js"></script>
+  <script type="module" src="/review.js"></script>
 </html>

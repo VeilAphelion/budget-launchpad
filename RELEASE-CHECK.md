@@ -6,7 +6,7 @@ Use this checklist to identify a build, reproduce its checks and decide whether 
 
 The development build referenced here used local signers. Its `budget.so` was 292,992 bytes with SHA-256 `b5ddfdd3a34dc39421d4b1a25605c17921e51786dc344d823cb94ef3af830f1c`. Build a new artifact with the intended authorities, review it and record its own digest.
 
-The recorded verification covered seven Rust checks, the Node suite, 46 LiteSVM scenarios and five browser signing flows with simulated submission. The 270-case matrix combines three launch types, 15 valid fee rule and recipient combinations, and six initial purchase configurations.
+The recorded verification covered seven Rust checks, the Node suite, 46 LiteSVM scenarios and five browser signing flows with simulated submission. The 408-case matrix combines three launch types, 17 fee rule and recipient combinations, and eight initial purchase configurations. Two additional loader checks exercise first-batch funding on the bonding curve and the migrated pool.
 
 Additional cases covered holder payments, automated buy and burn, four mints sharing one treasury, selecting the next issuance from a developer wallet, milestone activation, excess funds above a lifetime cap, BUDGET reserve accumulation and crediting an external Pump distribution with two signatures.
 

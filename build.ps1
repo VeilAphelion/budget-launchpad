@@ -1,13 +1,16 @@
-param([switch]$Sbf)
+param([switch]$Sbf, [switch]$Compact)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $env:Path="$HOME/.cargo/bin;$env:Path"
-$env:CARGO_TARGET_DIR="$env:TEMP/budget-01a29b44"
-cargo build --locked
-if($LASTEXITCODE){throw 'Native build failed'}
-Copy-Item "$env:CARGO_TARGET_DIR/debug/budget.exe" .
-node build.mjs
-if($LASTEXITCODE){throw 'Web build failed'}
+if($Compact -and !$Sbf){throw 'Use -Compact with -Sbf'}
+if(!$Compact){
+  $env:CARGO_TARGET_DIR="$env:TEMP/budget-01a29b44"
+  cargo build --locked
+  if($LASTEXITCODE){throw 'Native build failed'}
+  Copy-Item "$env:CARGO_TARGET_DIR/debug/budget.exe" .
+  node build.mjs
+  if($LASTEXITCODE){throw 'Web build failed'}
+}
 if($Sbf){
   if(!(Test-Path '.tools/rust/bin/rustc.exe')){throw 'Anza platform tools v1.59 missing in .tools'}
   $D="$env:TEMP/budget-sbf-01a29b44/lib"
@@ -26,7 +29,16 @@ if($Sbf){
   $env:LIB="$env:TEMP/budget-sbf-01a29b44/lib"
   $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER="$env:LIB/host-link.exe"
   $env:CARGO_TARGET_SBPF_SOLANA_SOLANA_RUSTFLAGS="-C link-arg=--shared -C link-arg=--entry=entrypoint -C link-arg=--strip-all"
-  cargo build --release --lib  --target sbpf-solana-solana --locked
+  if($Compact){
+    $env:CARGO_TARGET_DIR="$env:TEMP/budget-cost-eval-01a29b44"
+    $env:CARGO_TARGET_SBPF_SOLANA_SOLANA_RUSTFLAGS += ' -Zlocation-detail=none -Zfmt-debug=none -Zmerge-functions=aliases'
+    cargo build '-Zbuild-std=std,panic_abort' '-Zbuild-std-features=optimize_for_size' --profile compact --lib --target sbpf-solana-solana --locked
+    if($LASTEXITCODE){throw 'Compact SBF build failed'}
+    Copy-Item "$env:CARGO_TARGET_DIR/sbpf-solana-solana/compact/budget.so" .tools/budget-compact.so
+    Get-FileHash .tools/budget-compact.so
+    return
+  }
+  cargo build --release --lib --target sbpf-solana-solana --locked
   if($LASTEXITCODE){throw 'SBF build failed'}
   Copy-Item "$env:CARGO_TARGET_DIR/sbpf-solana-solana/release/budget.so" .
   Copy-Item budget.so bank

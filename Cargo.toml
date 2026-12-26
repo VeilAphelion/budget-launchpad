@@ -10,3 +10,10 @@ borsh = {version="1.8.1",features=["derive"]}
 solana-system-interface = {version="2",features=["bincode"]}
 [profile.release]
 overflow-checks = true
+
+[profile.compact]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"

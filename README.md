@@ -297,7 +297,7 @@ npm start
 
 Open [127.0.0.1:4187](http://127.0.0.1:4187/). The default server binds to loopback. Change `PORT` for a separate instance. After editing the browser source, run `npm run build`. Registered purchase plans also require the Solana program binaries and Python environment described in the [development guide](DEVELOPMENT.md).
 
-The default launch environment uses isolated balances. The external market terminal can still request mainnet signatures. Wallet-backed issuance requires a matching deployment and the service configuration in the [operator guide](ops/README.md). Keep keys, credentials and runtime databases outside Git.
+The default server shows live markets. BUDGET launches appear automatically after the server verifies a signed launch, its finalized receipt, the deployed program and the treasury route. Unissued drafts stay out of the public directory. The external market terminal can still request mainnet signatures. Wallet-backed issuance requires a matching deployment and the service configuration in the [operator guide](ops/README.md). Keep keys, credentials and runtime databases outside Git.
 
 ### Repository map
 

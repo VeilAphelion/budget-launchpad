@@ -38,7 +38,7 @@ if (
 ) {
   if (!configuredRPC || !process.env.PROGRAM_ID || process.argv.length < 4)
     throw Error(
-      'Set HELIUS_KEY and PROGRAM_ID, then node refund.mjs MINT PARTICIPANT [refund|unstake|claim]',
+      'Set the Solana RPC and PROGRAM_ID, then node refund.mjs MINT PARTICIPANT [refund|unstake|claim]',
     )
   await assertNetwork(conn, process.env.SOLANA_GENESIS || mainnet)
   console.log(

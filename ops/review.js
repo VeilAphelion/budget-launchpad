@@ -1,6 +1,14 @@
+import { signViaJito } from './wallet-send.js'
+import { TIP, UNITS, PRICE, verifyFees } from './fee-policy.js'
 const el = (id) => document.getElementById(id)
 const sol = (n) => (n / 1e9).toFixed(9) + ' SOL'
-const { PublicKey, SystemProgram, Transaction } = window.solanaWeb3
+const {
+  PublicKey,
+  SystemProgram,
+  TransactionMessage,
+  VersionedTransaction,
+  ComputeBudgetProgram,
+} = window.solanaWeb3
 async function api(path, options) {
   const x = await (await fetch(path, options)).json()
   if (x.error) throw Error(x.error)
@@ -48,7 +56,9 @@ el('check').onclick = async () => {
       ...x.list.map((r) => r.address + '  ' + sol(r.lamports)),
       'Total              ' + sol(x.total),
       'Remaining balance  ' + sol(x.left),
-      'Network fee        ' + sol(x.fee),
+      'Network fee incl. priority  ' + sol(x.fee),
+      'Jito tip                   ' + sol(TIP),
+      'Owner pays                 ' + sol(x.fee + TIP),
     ].join('\n')
     pending = x
     el('send').hidden = false
@@ -68,7 +78,7 @@ el('send').onclick = async () => {
   el('check').disabled = el('rows').disabled = true
   try {
     const wallet = window.phantom?.solana ?? window.solflare ?? window.solana
-    if (!wallet?.signAndSendTransaction)
+    if (!wallet?.signTransaction)
       throw Error('Connect a Solana wallet in your browser.')
     await wallet.connect()
     if (String(wallet.publicKey) !== x.owner)
@@ -82,12 +92,9 @@ el('send').onclick = async () => {
     )
     if (String(fromPubkey) !== x.platform)
       throw Error('The derived treasury address does not match.')
-    const tx = new Transaction({
-      feePayer: basePubkey,
-      recentBlockhash: x.blockhash,
-    })
+    const instructions = []
     for (const r of x.list)
-      tx.add(
+      instructions.push(
         SystemProgram.transfer({
           basePubkey,
           fromPubkey,
@@ -97,7 +104,37 @@ el('send').onclick = async () => {
           lamports: r.lamports,
         }),
       )
-    const receipt = await wallet.signAndSendTransaction(tx)
+    instructions.push(
+      ComputeBudgetProgram.setComputeUnitLimit({ units: UNITS }),
+      ComputeBudgetProgram.setComputeUnitPrice({ microLamports: PRICE }),
+      SystemProgram.transfer({
+        fromPubkey: basePubkey,
+        toPubkey: new PublicKey(x.destination),
+        lamports: TIP,
+      }),
+    )
+    const tx = new VersionedTransaction(
+      new TransactionMessage({
+        payerKey: basePubkey,
+        recentBlockhash: x.blockhash,
+        instructions,
+      }).compileToV0Message(),
+    )
+    verifyFees(tx.message)
+    if (x.tip !== TIP || btoa(String.fromCharCode(...tx.serialize())) !== x.raw)
+      throw Error('Transfer preview changed.')
+    const receipt = await signViaJito(
+      wallet,
+      tx,
+      x.ticket,
+      (path, data) =>
+        api('/' + path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+        }),
+      () => String(wallet.publicKey) === x.owner && Date.now() < x.expires,
+    )
     el('notice').textContent =
       'Transaction sent. Check confirmation in your wallet before the next payout. ' +
       (receipt.signature ?? receipt)

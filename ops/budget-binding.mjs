@@ -5,13 +5,11 @@ import { checkIdentity } from '../release-config.mjs'
 import { createdBy } from '../next-mint.mjs'
 import { SHARED_RETAIN } from '../compatibility.mjs'
 
-export async function bindBudgetMint(
+export async function verifiedFirstMint(
   env,
   rpc,
-  inspect,
   load = () => JSON.parse(readFileSync('data/budget-discovery.json')),
 ) {
-  if (!env.BUDGET_DEV_WALLET) return env.BUDGET_MINT
   const owner = canonicalAddress(env.BUDGET_DEV_WALLET)
   await assertNetwork(rpc)
   const { wallet, start, first } = load()
@@ -38,12 +36,18 @@ export async function bindBudgetMint(
   )
     throw Error('Could not verify the signed creation transaction')
   await checkBudgetMint(rpc, first.mint)
+  return first
+}
+
+export async function bindBudgetMint(env, rpc, inspect, load) {
+  if (!env.BUDGET_DEV_WALLET) return env.BUDGET_MINT
+  const first = await verifiedFirstMint(env, rpc, load)
   const { view } = await inspect(first.mint, { program: env.PROGRAM_ID })
   if (
     !view.full ||
     !view.revoked ||
     view.state?.terms !== SHARED_RETAIN ||
-    view.state.owner !== owner ||
+    view.state.owner !== first.owner ||
     view.state.platform !== env.PLATFORM ||
     view.state.platformBps !== Number(env.PLATFORM_BPS ?? 500) ||
     !checkIdentity(view.identity, env)

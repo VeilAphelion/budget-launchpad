@@ -1,4 +1,4 @@
-import { marketSocket } from './rpc.mjs'
+import { watchLogs } from './transaction-feed.mjs'
 import { PublicKey } from '@solana/web3.js'
 import {
   PUMP_AMM_PROGRAM_ID,
@@ -108,7 +108,8 @@ function channel(mint, pair) {
   const clients = new Set(),
     rows = [],
     seen = new Set()
-  let ws,
+  let unsubscribe,
+    connected = false,
     timer,
     closed = false,
     market,
@@ -147,8 +148,7 @@ function channel(mint, pair) {
       const next = (await readMarket(rpc, mint, pair)).info
       market = next
       lastSol = Date.now()
-      if (ws?.readyState === 1)
-        status(next.solUsd ? 'Live' : 'USD price delayed')
+      if (connected) status(next.solUsd ? 'Live' : 'USD price delayed')
       broadcast({ market })
     } finally {
       checking = false
@@ -158,44 +158,23 @@ function channel(mint, pair) {
     try {
       await refresh()
       if (closed) return
-      recent(market)
-        .then((data) => insert(data, true))
-        .catch(() => {})
-      const socket = (ws = new WebSocket(marketSocket()))
-      socket.onopen = () =>
-        socket.send(
-          JSON.stringify({
-            id: 1,
-            jsonrpc: '2.0',
-            method: 'logsSubscribe',
-            params: [{ mentions: [pair] }, { commitment: 'confirmed' }],
-          }),
-        )
-      socket.onmessage = (e) => {
-        try {
-          const msg = JSON.parse(e.data)
-          if (msg.error) {
-            socket.close()
-            return
-          }
-          if (msg.id === 1) {
-            status(market.solUsd ? 'Live' : 'USD price delayed')
-            return
-          }
-          const v = msg.params?.result?.value
-          if (!v || v.err) return
+      unsubscribe = watchLogs([pair], {
+        status(active) {
+          connected = active
+          if (!active) return status('Reconnecting')
+          status(market.solUsd ? 'Live' : 'USD price delayed')
+          recent(market)
+            .then((data) => {
+              if (!closed) insert(data, true)
+            })
+            .catch(() => {})
+        },
+        log(_, event) {
           const safe =
             Date.now() - lastSol < 45000 ? market : { ...market, solUsd: null }
-          insert(ticks(v.logs, v.signature, safe))
-        } catch {}
-      }
-      socket.onclose = () => {
-        if (!closed) {
-          status('Reconnecting')
-          timer = setTimeout(start, 4500)
-        }
-      }
-      socket.onerror = () => socket.close()
+          insert(ticks(event.logs, event.signature, safe))
+        },
+      })
     } catch {
       if (!closed) {
         status('Checking market')
@@ -209,7 +188,6 @@ function channel(mint, pair) {
     if (market && Date.now() - lastSol > 18000)
       refresh().catch(() => {
         status('Data delayed')
-        ws?.close()
       })
   }, 12000)
   const stop = () => {
@@ -217,7 +195,7 @@ function channel(mint, pair) {
     closed = true
     clearInterval(pulse)
     clearTimeout(timer)
-    ws?.close()
+    unsubscribe?.()
     routes.delete(pair)
   }
   start()

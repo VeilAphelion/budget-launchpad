@@ -77,13 +77,17 @@ const report = []
 let i = 0,
   tables = []
 async function send(label, signers, ixs, expectFailure = false) {
+  const staged = ['staged', 'staged-swap'].includes(process.argv[2])
+  if (staged && !['Claim and fund loader buffer','Write ELF','Deploy BUDGET'].includes(label))
+    ixs = (await import('../fee-instructions.mjs')).withFees(ixs, signers[0].publicKey)
   const msg = new TransactionMessage({
     payerKey: signers[0].publicKey,
     recentBlockhash: await call('hash'),
-    instructions: label.startsWith('create +')
+    instructions: staged || label.startsWith('create +')
       ? ixs
       : [ComputeBudgetProgram.setComputeUnitLimit({ units: 1100000 }), ...ixs],
   }).compileToV0Message(tables)
+  if (staged) (await import('../fee-policy.js')).verifyFees(msg)
   const tx =
     label === 'create + config + lock'
       ? (await import('../chain.mjs')).compile(
@@ -148,6 +152,8 @@ async function go() {
   const residual = variant?.[1]
   const permanent = process.argv[2] === 'permanent' || variant?.[2] === 'lock'
   const kind = permanent || residual ? 'dynamic' : process.argv[2] || 'normal'
+  const stagedLaunch = kind === 'staged' || kind === 'staged-swap'
+  if (stagedLaunch) c.sharedTreasury = true
   const auto = ['auto50', 'auto10'].includes(kind)
   const holders = kind === 'holders10' || kind === 'auto10'
   const participants = Array.from(
@@ -202,13 +208,13 @@ async function go() {
   await call('init', {
     rate: snapshot.rate,
     slot: snapshot.slot,
-    program: String(pid),
+    program: stagedLaunch ? demo('unrelated-vm-program') : String(pid),
     binary: 'budget.so',
     fund: {
       ...Object.fromEntries(
         participants.map((k) => [String(k.publicKey), 3e9]),
       ),
-      [user]: 10e9,
+      [user]: stagedLaunch ? 50000000 : 10e9,
       [b]: 1000e9,
       [r]: 10e9,
       [f.community]: 2e6,
@@ -259,6 +265,224 @@ async function go() {
       return { value: { err: x.error, logs: x.logs } }
     },
   })
+  if (stagedLaunch) {
+    // An optional two-stage funding experiment. No live wallet or RPC.
+    const { SHARED_RETAIN } = await import('../compatibility.mjs')
+    const { ceiling } = await import('../ops/deploy-cost.mjs')
+    const staged = {
+      ...f,
+      mode: 'Zero Dev',
+      devBps: 0,
+      existing: true,
+      retainFees: '1',
+      community: undefined,
+      cap: undefined,
+      name: 'BUDGET',
+      symbol: 'BUDGET',
+    }
+    staged.policy = rules(staged, c)
+    const before = await balance(user)
+    const create = await p.createV2Instruction({
+      mint,
+      user,
+      creator: user,
+      name: staged.name,
+      symbol: staged.symbol,
+      uri: staged.uri,
+      mayhemMode: false,
+    })
+    await send('Native Pump launch', [dev, token], [create])
+    const creation = before - (await balance(user))
+    assert.ok(creation > 0 && creation <= ceiling)
+    const first = await inspect(staged.mint, c)
+    assert.equal(first.view.creator, staged.owner)
+    assert.equal(first.split, null)
+    assert.equal(first.view.full, false)
+    console.log('Native issue in lamports', creation)
+    const buy = async () =>
+      send(
+        'External purchase',
+        [buyer],
+        await plan(c, staged, String(b), 'buy', '1'),
+      )
+    const { firstBatch } = await import('../ops/first-batch.mjs')
+    const code = fs.readFileSync('budget.so')
+    const params = {
+      mint,
+      creator: user,
+      program: pid,
+      code,
+      digest: hash(code).toString('hex'),
+      fee: 5000,
+    }
+    const quote = async () =>
+      firstBatch(conn, await inspect(staged.mint, c), params)
+    assert.equal(await get(pid), null)
+    const empty = await quote()
+    assert.ok(empty.missing > 0 && !empty.fund)
+    await buy()
+    const low = await quote()
+    assert.ok(low.accrued > 0 && low.missing > 0 && !low.fund)
+    let swept = 0
+    if (kind === 'staged-swap') {
+      const curve = p.decodeBondingCurve(await get(bond))
+      await send(
+        'Complete native curve',
+        [buyer],
+        [
+          await p.getBuyV3InstructionRaw({
+            user: b,
+            mint,
+            amount: curve.realTokenReserves,
+            quoteAmount: new BN(500e9),
+          }),
+        ],
+      )
+      await assert.rejects(quote(), /Waiting for the canonical/)
+      await send(
+        'Sweep before migration',
+        [relayer],
+        [
+          await p.sweepCreatorFeeInstruction({
+            payer: r,
+            mint,
+            creator: user,
+            quoteMint: w,
+          }),
+        ],
+      )
+      swept = (await balance(P.creatorVaultPda(user))) - rent(0)
+      assert.ok(swept > 0)
+      await send(
+        'Migrate',
+        [buyer],
+        [
+          await p.migrateV2Instruction({
+            withdrawAuthority: g.withdrawAuthority,
+            mint,
+            user: b,
+            quoteMint: w,
+            baseTokenProgram: t,
+          }),
+        ],
+      )
+      assert.ok(!(await quote()).fund)
+      await send(
+        'Synthetic pool purchase',
+        [buyer],
+        await plan(c, staged, String(b), 'buy', '450'),
+      )
+    } else {
+      // Synthetic accrued income on this curve only. Keep both the fee counter
+      // and its backing lamports consistent with the recorded Pump layout.
+      const curve = await get(bond)
+      const feeOffset = 8 + 5 * 8 + 1 + 32 + 2 + 32 + 8 + 2
+      assert.equal(curve.data.readBigUInt64LE(feeOffset), BigInt(low.accrued))
+      curve.data.writeBigUInt64LE(BigInt(low.accrued + low.missing), feeOffset)
+      await call('load', {
+        accounts: {
+          [bond]: [
+            curve.lamports + low.missing,
+            String(curve.owner),
+            curve.data.toString('base64'),
+          ],
+        },
+      })
+    }
+    const batch = await quote()
+    console.log('Accrued', batch.accrued, 'missing', batch.missing)
+    assert.equal(batch.missing, 0)
+    const preDeploy = await balance(user)
+    await send('Claim and fund loader buffer', [dev], batch.fund)
+    assert.equal(await balance(batch.buffer), batch.cost.temporaryBuffer)
+    await assert.rejects(quote(), /already started/)
+    for (const ixs of batch.writes) await send('Write ELF', [dev], ixs)
+    assert.deepEqual((await get(batch.buffer)).data.subarray(37), code)
+    await send('Deploy BUDGET', [dev, program], batch.finish)
+    await call('advance', { slot: snapshot.slot + 2 })
+    assert.ok((await get(pid)).executable)
+    const deployed = await get(batch.data)
+    assert.deepEqual(deployed.data.subarray(45), code)
+    assert.deepEqual(deployed.data.subarray(13, 45), user.toBuffer())
+    assert.equal(await balance(batch.buffer), 0)
+    await assert.rejects(quote(), /already started/)
+    assert.equal(
+      preDeploy + batch.accrued - (await balance(user)),
+      batch.cost.estimate + (kind === 'staged-swap' ? rent(165) : rent(0)),
+    )
+    console.log(
+      'Deployment funded by synthetic creator fees in lamports',
+      batch.cost.estimate,
+    )
+    const beforeSetup = await balance(user)
+    for (let step = 0; step < 5; step++) {
+      if ((await inspect(staged.mint, c)).view.full) break
+      await send(
+        'Attach treasury ' + step,
+        [dev],
+        await plan(c, staged, staged.owner, 'setup'),
+      )
+    }
+    const { view, a } = await inspect(staged.mint, c)
+    assert.ok(view.full && view.revoked)
+    assert.deepEqual(view.shares, [[String(a.treasury), 10000]])
+    assert.equal(view.state.terms, SHARED_RETAIN)
+    assert.equal(view.state.owner, staged.owner)
+    assert.equal(view.balance, 0)
+    console.log(
+      'Treasury setup in lamports, excluding program deployment',
+      beforeSetup - (await balance(user)),
+    )
+    // This isolated creator has only one mint. Return its unused first-batch
+    // proceeds via the verified Pump split so the mint ledger gets the credit.
+    const surplus = batch.accrued - batch.cost.estimate + swept
+    if (surplus) {
+      const collect = swept
+        ? [
+            (
+              await new P.OnlinePumpSdk(conn).collectCoinCreatorFeeInstructions(
+                user,
+                user,
+              )
+            )[0],
+          ]
+        : []
+      await send(
+        'Reserve unused creator income',
+        [dev],
+        [
+          ...collect,
+          dep('@solana/web3.js').SystemProgram.transfer({
+            fromPubkey: user,
+            toPubkey: P.creatorVaultPda(cfg),
+            lamports: surplus,
+          }),
+        ],
+      )
+    }
+    await buy()
+    const afterLink = (await inspect(staged.mint, c)).view
+    assert.ok(afterLink.pending > 0)
+    const linkedBalance = await balance(user)
+    await send(
+      'Retain subsequent fees',
+      [relayer],
+      await plan(c, staged, String(r), 'distribute'),
+    )
+    const settled = (await inspect(staged.mint, c)).view
+    const floor = await balance(P.creatorVaultPda(cfg))
+    assert.equal(floor, rent(0))
+    assert.equal(settled.state.reserved, afterLink.pending)
+    assert.equal((await balance(a.treasury)) - rent(16), settled.state.reserved)
+    assert.ok(settled.state.reserved >= surplus)
+    assert.equal(settled.state.proposed, 0)
+    assert.equal(await balance(user), linkedBalance)
+    const debit = before - linkedBalance
+    assert.ok(debit > 0 && debit <= ceiling)
+    console.log('Total creator wallet debit in lamports', debit)
+    console.log('Treasury retained in lamports', settled.state.reserved)
+    return
+  }
   if (
     [
       'browser',
@@ -281,6 +505,8 @@ async function go() {
       PORT: '39175',
       PROGRAM_ID: String(pid),
       PLATFORM: c.platform,
+      RELEASE_SHA256: hash(fs.readFileSync('budget.so')).toString('hex'),
+      UPGRADE_AUTHORITY: 'immutable',
     })
     const { mainnet } = await import('../authority.mjs')
     // The relay validates the network, fee policy, message and all signatures.
@@ -342,6 +568,11 @@ async function go() {
       headless: true,
     })
     try {
+      const board = await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'})
+      await board.route('**/*',r => new URL(r.request().url()).origin === 'http://127.0.0.1:39175' ? r.continue() : r.abort())
+      await board.goto('http://127.0.0.1:39175/#index/budget')
+      await board.waitForSelector('.launchEmpty, #rows .row',{timeout:7000})
+      const previousRows = await board.locator('#rows .row').count()
       const page = await browser.newPage()
       page.setDefaultTimeout(9000)
       const errors = []
@@ -443,6 +674,14 @@ async function go() {
       await page.waitForSelector(
         'text=Atomic launch and current route verified',
       )
+      const newMint = page.url().split('#token/')[1]
+      assert.ok(newMint)
+      await board.waitForSelector('#rows .row[href="#token/'+newMint+'"]',{timeout:12000})
+      assert.equal(await board.locator('#rows .row').count(),previousRows+1)
+      assert.match(await board.innerText('#rows'),/Wallet Check/)
+      assert.ok(await board.evaluate(()=>document.documentElement.scrollWidth <= innerWidth))
+      console.log('PASS auto-published BUDGET launch in an open mobile tab')
+      await board.close()
       for (const [op, amount] of [
         ['heartbeat', ''],
         ['buy', '1'],

@@ -126,7 +126,7 @@ if (process.argv.includes('--rpc')) {
   }
 }
 report.unverified.push(...releaseIssues(e, bytes, { operator: true }))
-if (!configuredRPC) report.unverified.push('HELIUS_KEY not configured')
+if (!configuredRPC) report.unverified.push('Solana RPC not configured')
 if (e.CTO_SNAPSHOT_A && e.CTO_SNAPSHOT_B)
   await check(
     'Independent CTO witnesses',

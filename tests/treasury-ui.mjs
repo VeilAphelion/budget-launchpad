@@ -2,6 +2,13 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { platform, owner, seed, treasuryTransfer } from '../treasury.mjs'
 import { demo } from '../engine.mjs'
+import { withFees } from '../fee-instructions.mjs'
+import { TIP, verifyFees } from '../fee-policy.js'
+import {
+  PublicKey,
+  TransactionMessage,
+  VersionedTransaction,
+} from '@solana/web3.js'
 const browser = await chromium.launch({
   headless: true,
   executablePath:
@@ -14,13 +21,35 @@ try {
   const address = demo('alternate'),
     blockhash = demo('hash')
   const state = { owner, platform, seed, balance: 10000000, minimum: 329600 }
+  const message = new TransactionMessage({
+    payerKey: new PublicKey(owner),
+    recentBlockhash: blockhash,
+    instructions: withFees(
+      treasuryTransfer([{ address, sol: '0.001' }], blockhash).instructions,
+      owner,
+    ),
+  }).compileToV0Message()
+  const raw = Buffer.from(
+    new VersionedTransaction(message).serialize(),
+  ).toString('base64')
+  let submissions = 0
+  await page.route('**/jito', (r) => {
+    assert.deepEqual(r.request().postDataJSON(), { ticket: 'offline', raw })
+    submissions++
+    return r.fulfill({ json: { signature: 'offline' } })
+  })
   await page.route('**/status', (r) => r.fulfill({ json: state }))
   await page.route('**/preview', (r) =>
     r.fulfill({
       json: {
         ...state,
         blockhash,
-        fee: 5000,
+        fee: 105000,
+        raw,
+        tip: TIP,
+        destination: verifyFees(message),
+        ticket: 'offline',
+        expires: Date.now() + 45000,
         total: 1000000,
         left: 9000000,
         list: [{ address, lamports: 1000000 }],
@@ -34,9 +63,9 @@ try {
       solana: {
         publicKey: address,
         connect: async () => {},
-        signAndSendTransaction: async (tx) => {
-          window.previewBytes = Array.from(tx.serializeMessage())
-          return { signature: 'offline' }
+        signTransaction: async (tx) => {
+          window.previewBytes = Array.from(tx.message.serialize())
+          return tx
         },
       },
     }
@@ -67,13 +96,12 @@ try {
   await page.waitForFunction(() => window.previewBytes)
   assert.deepEqual(
     await page.evaluate(() => window.previewBytes),
-    Array.from(
-      treasuryTransfer(
-        [{ address, sol: '0.001' }],
-        blockhash,
-      ).serializeMessage(),
-    ),
+    Array.from(message.serialize()),
   )
+  await page.waitForFunction(() =>
+    document.querySelector('#notice').textContent.includes('offline'),
+  )
+  assert.equal(submissions, 1)
   console.log(
     'PASS wallet mock, message bytes, wrong owner, draft reset, mobile + desktop',
   )

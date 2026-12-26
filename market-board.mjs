@@ -1,4 +1,4 @@
-import { marketSocket } from './rpc.mjs'
+import { watchLogs } from './transaction-feed.mjs'
 import { PublicKey } from '@solana/web3.js'
 import { TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID } from '@solana/spl-token'
 import { markets } from './market-feed.mjs'
@@ -96,12 +96,10 @@ export class MarketRow {
 const clients = new Set(),
   rows = new Map(),
   dirty = new Set()
-let ws,
+let unsubscribe,
   flushTimer,
   pollTimer,
   stopTimer,
-  reconnectTimer,
-  lastMessage = 0,
   stamp = 0,
   usd = 0,
   boardTime = 0,
@@ -116,7 +114,7 @@ const send = (res, data) => {
   res.write('data: ' + JSON.stringify(data) + '\n\n')
 }
 function status() {
-  const active = Date.now() / 1000 - stamp < 60 && ws?.readyState === 1
+  const active = Date.now() / 1000 - stamp < 60 && subscriptions.size > 0
   let count = 0
   if (active) for (const row of subscriptions.values()) if (row.supply) count++
   return { count, total: rows.size, time: boardTime }
@@ -128,64 +126,32 @@ function flush() {
   for (const res of clients) send(res, data)
 }
 function disconnect() {
-  clearTimeout(reconnectTimer)
-  const old = ws
-  ws = null
+  unsubscribe?.()
+  unsubscribe = null
   subscriptions.clear()
-  old?.close()
 }
 function connect() {
-  if (ws || !clients.size || !rows.size) return
-  const socket = (ws = new WebSocket(marketSocket())),
-    list = [...rows.values()]
-  lastMessage = Date.now()
-  socket.onopen = () => {
-    let n = 0
-    const subscribe = () => {
-      if (ws !== socket || socket.readyState !== 1 || n >= list.length) return
-      const pair = list[n++].base.pair
-      socket.send(
-        JSON.stringify({
-          jsonrpc: '2.0',
-          id: n,
-          method: 'logsSubscribe',
-          params: [{ mentions: [pair] }, { commitment: 'confirmed' }],
-        }),
-      )
-      setTimeout(subscribe, 85)
-    }
-    subscribe()
-  }
-  socket.onmessage = (e) => {
-    if (ws !== socket) return
-    try {
-      lastMessage = Date.now()
-      const msg = JSON.parse(e.data)
-      if (msg.id) {
-        if (Number.isInteger(msg.result) && list[msg.id - 1]) {
-          subscriptions.set(msg.result, list[msg.id - 1])
-          dirty.add(list[msg.id - 1])
-        }
-        return
+  if (unsubscribe || !clients.size || !rows.size) return
+  unsubscribe = watchLogs([...rows.keys()], {
+    status(active, key) {
+      if (!active) subscriptions.clear()
+      for (const [pair, row] of rows) {
+        if (key && key !== pair) continue
+        if (active) subscriptions.set(pair, row)
+        dirty.add(row)
       }
-      const row = subscriptions.get(msg.params?.subscription),
-        v = msg.params?.result?.value
-      if (!row?.supply || !v || v.err || Date.now() / 1000 - stamp >= 60) return
-      for (const t of ticks(v.logs, v.signature, {
+    },
+    log(pair, event) {
+      const row = rows.get(pair)
+      if (!row?.supply || Date.now() / 1000 - stamp >= 60) return
+      for (const t of ticks(event.logs, event.signature, {
         ...row.base,
         supply: row.supply,
         solUsd: usd,
       }))
         if (row.add(t, usd)) dirty.add(row)
-    } catch {}
-  }
-  socket.onclose = () => {
-    if (ws !== socket) return
-    disconnect()
-    for (const row of rows.values()) dirty.add(row)
-    if (clients.size) reconnectTimer = setTimeout(connect, 6000)
-  }
-  socket.onerror = () => socket.close()
+    },
+  })
 }
 async function poll() {
   if (busy || !clients.size) return
@@ -239,12 +205,6 @@ async function poll() {
           ? Number(m.data.readBigUInt64LE(36))
           : 0
     }
-    if (
-      ws &&
-      (Date.now() - lastMessage > 60000 ||
-        (ws.readyState === 1 && !subscriptions.size))
-    )
-      disconnect()
     connect()
   } catch {
   } finally {

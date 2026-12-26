@@ -4,6 +4,12 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { demo } from '../engine.mjs'
+import { PublicKey } from '@solana/web3.js'
+import {
+  TOKEN_2022_PROGRAM_ID,
+  getAssociatedTokenAddressSync,
+} from '@solana/spl-token'
+import { locations } from '../deployment.mjs'
 
 const access = ['Public', 'Private Allocation', 'Holder-Only']
 const releases = [
@@ -13,7 +19,17 @@ const releases = [
   { dev: '0.1', vest: 1, duration: 86400 },
   { dev: '0.1', vest: 5 },
   { dev: '0.1', vest: 6, devBurnPct: '33.33' },
+  { dev: '0.1', vest: 3, window: 300, floor: 5000, expiry: 2592000 },
+  {
+    dev: '0.1',
+    vest: 3,
+    window: 300,
+    floor: 5000,
+    expiry: 2592000,
+    forfeit: 1,
+  },
 ]
+const combinations = 17
 const group = process.argv[2]
 if (group === undefined || group === '--full') {
   const sets = group === '--full' ? releases.length : 1
@@ -34,7 +50,7 @@ if (group === undefined || group === '--full') {
   }
   console.log(
     'PASS',
-    45 * sets,
+    access.length * combinations * sets,
     'launch / fee / destination / purchase combinations',
   )
   process.exit(0)
@@ -69,6 +85,12 @@ async function api(path, body) {
 }
 const { config: c } = await api('list')
 assert.equal(c.network, false)
+const { conn } = await import('../chain.mjs')
+const account = (address) => {
+  assert.equal(conn.lab, true)
+  return conn.getAccountInfo(new PublicKey(address))
+}
+const balance = async (address) => (await account(address))?.lamports ?? 0
 const [alice, bob, trader] = c.voters
 const pool = {
   minRaise: '0.3',
@@ -93,7 +115,8 @@ const modes = {
 }
 const buy = { window: 120, floor: 5000, slip: 300 }
 const routes = {
-  creator: { community: c.community },
+  wallet: { community: c.community },
+  creator: { devBps: 10000 },
   holders: { holderFees: '1' },
   burn: { buyback: 1, ...buy },
   lock: { buyback: 2, ...buy },
@@ -168,12 +191,6 @@ async function check(mode, destination, release) {
   const milestone = mode === 'Milestone Fees'
   await run('buy', trader, dynamicBuy ? '40' : '1')
   assert.ok(p.vmBalances[trader] > 0)
-  if (dynamicBuy) {
-    for (let sample = 0; sample < 3; sample++) {
-      offset += 61000
-      await run('price', c.oracle, {}, true)
-    }
-  }
   if (milestone) {
     await run('observe', c.oracle)
     assert.equal(p.state.stage, 0)
@@ -192,20 +209,50 @@ async function check(mode, destination, release) {
     assert.ok(p.balance > gross)
     gross = p.balance
   }
+  if (route.buyback) {
+    // Generate enough real VM fees for a purchase even on a 40% route.
+    for (let i = 0; i < 4 && gross < 300000000; i++) {
+      const amount = Math.floor(p.vmBalances[trader]) - 1000000
+      if (amount > 0) await run('sell', trader, String(amount))
+      await run('buy', trader, '43')
+      await run('distribute')
+      gross = p.balance
+    }
+    const readings = 1 + Math.ceil(p.deployment.sustain / 61)
+    for (let sample = 0; sample < readings; sample++) {
+      offset += 61000
+      await run('price', c.oracle, {}, true)
+    }
+  }
   const net = gross - Math.floor((gross * 500) / 10000)
+  const creatorOnly = destination === 'creator'
   const share =
     mode === 'Zero Dev'
       ? 0
-      : Math.floor((net * (dynamicBuy ? 1000 : 6000)) / 10000)
+      : creatorOnly
+        ? net
+        : Math.floor((net * (dynamicBuy ? 1000 : 6000)) / 10000)
   const expected = Math.min(share, mode === 'Dev Cap' ? 1000000 : Infinity)
+  const ownerBefore = await balance(c.owner)
+  const recipientBefore = await balance(c.community)
   await run('run')
+  assert.equal((await balance(c.owner)) - ownerBefore, expected)
+  assert.equal(
+    (await balance(c.community)) - recipientBefore,
+    destination === 'wallet' ? net - share : 0,
+  )
   assert.equal(p.state.paid, expected)
   assert.equal(p.state.proposed, 0)
   assert.equal(p.state.reserved, share - expected)
   assert.equal(p.balance, share - expected)
   if (route.holderFees) assert.equal(p.chain.cto.credited, net - share)
   if (route.buyback) assert.equal(p.campaign.buyFund, net - share)
-  if (destination === 'creator')
+  if (creatorOnly) {
+    assert.equal(p.policy.devBps, 10000)
+    assert.equal(p.owner, c.owner)
+    assert.equal(share, expected + p.state.reserved)
+  }
+  if (destination === 'wallet')
     assert.equal(p.deployment?.treasury ?? p.policy.community, c.community)
   if (mode === 'Dev Cap') {
     await run('buy', trader, '0.5')
@@ -221,10 +268,34 @@ async function check(mode, destination, release) {
     if (route.buyback) assert.equal(p.campaign.buyFund, net - share)
     if (route.holderFees) assert.equal(p.chain.cto.credited, net - share)
   }
+  if (route.buyback) {
+    const buyer = locations(c, p.mint, c.owner).buyer
+    const ata = getAssociatedTokenAddressSync(
+      new PublicKey(p.mint),
+      buyer,
+      true,
+      TOKEN_2022_PROGRAM_ID,
+    )
+    const held = async () =>
+      (await account(ata))?.data.readBigUInt64LE(64) ?? 0n
+    const supply = async () => (await account(p.mint)).data.readBigUInt64LE(36)
+    const heldBefore = await held()
+    const supplyBefore = await supply()
+    const before = p.campaign
+    await run('repurchase', trader, {}, true)
+    const purchased = p.campaign.repurchased - before.repurchased
+    assert.ok(purchased > 0 && p.campaign.buyFund < before.buyFund)
+    const burned = route.buyback === 1 ? purchased : 0
+    assert.equal(p.campaign.burned - before.burned, burned)
+    assert.equal(supplyBefore - (await supply()), BigInt(burned))
+    assert.equal((await held()) - heldBefore, BigInt(purchased - burned))
+  }
 }
 for (const mode of Object.keys(modes)) {
   for (const dest of Object.keys(routes)) {
-    if (mode === 'Zero Dev' && dest === 'creator') continue
+    if (mode === 'Zero Dev' && dest === 'wallet') continue
+    if (dest === 'creator' && !['Milestone Fees', 'Dev Cap'].includes(mode))
+      continue
     const release =
       releases[
         (completed + Number(group) * 2 + Number(process.argv[3] || 0)) %
@@ -235,5 +306,5 @@ for (const mode of Object.keys(modes)) {
     completed++
   }
 }
-assert.equal(completed, 15)
+assert.equal(completed, combinations)
 process.exit(0)

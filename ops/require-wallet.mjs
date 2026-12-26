@@ -5,7 +5,7 @@ if (
   e.MODE !== 'wallet' ||
   e.TEST_DB ||
   (e.SOLANA_GENESIS && e.SOLANA_GENESIS !== mainnet) ||
-  !e.HELIUS_KEY ||
+  (!e.HELIUS_KEY && !(e.VISION_RPC_URL && (e.VISION_GRPC_URL || e.VISION_WS_URL))) ||
   !e.PUBLIC_ORIGIN ||
   e.PORT !== '4187' ||
   existsSync('.env.local')

@@ -10372,3 +10372,17 @@ body dialog[open]:not(#pfDialog):not(#launchDialog) {
     opacity: 0.74;
   }
 }
+.launchEmpty {
+  padding-block: clamp(64px, 13vh, 156px);
+  text-align: center;
+}
+.launchEmpty h2 {
+  margin: 0 0 14px;
+  font-size: clamp(20px, 3vw, 28px);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+.launchEmpty a {
+  color: var(--signal);
+  font-weight: 650;
+}

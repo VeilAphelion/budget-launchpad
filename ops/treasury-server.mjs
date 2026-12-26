@@ -2,12 +2,17 @@ import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { treasuryStatus, preview } from '../treasury.mjs'
 import { readConnection, redact } from '../rpc.mjs'
+import { createRelay } from '../jito.mjs'
+import { mainnet } from '../authority.mjs'
 
 const rpc = readConnection()
+const relay = createRelay()
 const host = '127.0.0.1:4207'
 const files = new Map([
   ['/', './treasury.html'],
   ['/review.js', './review.js'],
+  ['/fee-policy.js', '../fee-policy.js'],
+  ['/wallet-send.js', '../wallet-send.js'],
   ['/web3.js', '../node_modules/@solana/web3.js/lib/index.iife.min.js'],
 ])
 createServer(async (req, res) => {
@@ -36,7 +41,7 @@ createServer(async (req, res) => {
       return res.end(JSON.stringify(await treasuryStatus(rpc)))
     if (
       req.method === 'POST' &&
-      req.url === '/preview' &&
+      ['/preview', '/jito'].includes(req.url) &&
       req.headers.origin === 'http://' + host &&
       req.headers['content-type'] === 'application/json'
     ) {
@@ -45,7 +50,15 @@ createServer(async (req, res) => {
         body += part
         if (body.length > 4096) throw Error('Request too large.')
       }
-      return res.end(JSON.stringify(await preview(rpc, JSON.parse(body))))
+      const payload = JSON.parse(body)
+      const answer =
+        req.url === '/preview'
+          ? relay.issue(
+              { ...(await preview(rpc, payload)), expires: Date.now() + 45000 },
+              mainnet,
+            )
+          : await relay.submit(payload)
+      return res.end(JSON.stringify(answer))
     }
     res.writeHead(404)
     res.end()

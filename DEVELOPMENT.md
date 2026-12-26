@@ -10,7 +10,7 @@ cargo build --locked
 cargo test --lib --locked
 npm run build
 npm test
-MODE=sandbox PORT=4187 node server.mjs
+MODE=markets PORT=4187 node server.mjs
 ```
 
 On Windows, use PowerShell. The build script places the native engine in the project root. Its temporary Cargo target directory avoids Windows linker issues with non-ASCII paths.
@@ -19,12 +19,12 @@ On Windows, use PowerShell. The build script places the native engine in the pro
 npm ci
 & ./build.ps1
 node --test tests/*.test.mjs
-$env:MODE = 'sandbox'
+$env:MODE = 'markets'
 $env:PORT = '4187'
 node server.mjs
 ```
 
-Open [the local site](http://127.0.0.1:4187/). The server binds to loopback. The default port is 4187. For a separate layout preview use `MODE=preview` and `PORT=4195`. Rebuild the browser bundle after editing [ui.js](ui.js) with `node build.mjs`.
+Open [the local site](http://127.0.0.1:4187/). The server binds to loopback. The default port is 4187. Use `PORT=4195` for a separate layout preview. Rebuild the browser bundle after editing [ui.js](ui.js) with `node build.mjs`.
 
 Use [.env.example](.env.example) as a configuration reference. Keep secrets and runtime files out of Git. Use `node --env-file=.env.local server.mjs` to load your own settings. External market orders can use real SOL in every mode. Do not approve a wallet transaction when exercising an offline flow.
 
@@ -32,8 +32,8 @@ Use [.env.example](.env.example) as a configuration reference. Keep secrets and 
 
 | Mode | Launch behavior | Storage |
 | --- | --- | --- |
-| `sandbox` | Local identities and balances. Registered purchase plans run in LiteSVM. | `data/demo.json` and VM journal |
-| `preview` | Local launch behavior for inspecting the UI. | Local data |
+| `markets` (default) | Public market data. Issuance is unavailable until the deployed program is configured. | No launch fixtures |
+| `TEST_DB=yes` with `MODE=sandbox` | Isolated browser checks with local identities and balances. | Separate QA registry and VM journal |
 | `wallet` | Requires a matching deployment, verified authorities, service configuration and user signatures. | `data/wallet.sqlite` |
 
 The wallet registry imports its legacy `wallet.json` on first use. Keep one writer per registry. For browser scenarios that change launch state, use a separate server with `TEST_DB=yes`. See [deployment checks](RELEASE-CHECK.md) for the full matrix.
@@ -125,7 +125,7 @@ Buy amounts are in SOL and sell amounts in tokens. Quotes expire in 20 seconds a
 
 The server uses `HELIUS_KEY` for RPC and [simulation](https://solana.com/docs/rpc/http/simulatetransaction). The browser wallet signs a transaction with minimum output checked against the simulated trade event. A one-use ticket binds the prepared order. After a server restart, prepare a fresh order.
 
-[Jito submission](https://docs.jito.wtf/lowlatencytxnsend/) sends identical signed bytes to eight regions and accepts the first matching response. Finality is checked separately through Helius. The configured 0.001 SOL tip and 0.0001 SOL priority fee are in addition to the base fee and any account rent, including lookup table costs. These costs can exceed the proceeds of a small sale. Verify the signature before retrying.
+[Jito submission](https://docs.jito.wtf/lowlatencytxnsend/) sends identical signed bytes to eight regions and accepts the first matching response. The server checks finality separately through its Solana RPC. Vision gRPC provides transaction notifications. The configured 0.001 SOL tip and 0.0001 SOL priority fee are in addition to the base fee and any account rent, including lookup table costs. These costs can exceed the proceeds of a small sale. Verify the signature before retrying.
 
 ## Compatibility and records
 

@@ -1,0 +1,33 @@
+// Read-only wire subset of rpcpool/yellowstone-grpc (geyser + solana-storage).
+syntax = "proto3";
+package geyser;
+service Geyser {
+  rpc Subscribe(stream Request) returns (stream Update) {}
+}
+message Request {
+  map<string, Filter> transactions = 3;
+  optional int32 commitment = 6;
+  Ping ping = 9;
+}
+message Filter {
+  optional bool vote = 1;
+  optional bool failed = 2;
+  repeated string account_include = 3;
+}
+message Ping { int32 id = 1; }
+message Update {
+  repeated string filters = 1;
+  TransactionUpdate transaction = 4;
+  Ping ping = 6;
+  Ping pong = 9;
+}
+message TransactionUpdate { Info transaction = 1; uint64 slot = 2; }
+message Info { bytes signature = 1; bool is_vote = 2; Transaction transaction = 3; Meta meta = 4; }
+message Transaction { Message message = 2; }
+message Message { repeated bytes account_keys = 2; }
+message Meta {
+  bytes err = 1;
+  repeated string log_messages = 6;
+  repeated bytes loaded_writable_addresses = 12;
+  repeated bytes loaded_readonly_addresses = 13;
+}

@@ -5,6 +5,9 @@ import {treasuryStatus} from './treasury.mjs'
 import { remember, recoverIssue } from './receipts.mjs'
 import { releaseIssues, checkIdentity } from './release-config.mjs'
 import { openWallet } from './registry.mjs'
+import { visionGrpc } from './rpc.mjs'
+import { watchLogs } from './transaction-feed.mjs'
+import { launchIndexer, publishedLaunch, registryEntry } from './public-launches.mjs'
 import { createRelay } from './jito.mjs'
 import { redact } from './rpc.mjs'
 import { firstPurchase } from './first-purchase.mjs'
@@ -55,18 +58,21 @@ import {
 } from './chain.mjs'
 const env = process.env,
   port = Number(env.PORT || 4187),
-  network = env.MODE === 'wallet'
+  network = env.MODE === 'wallet',
+  isolated = env.TEST_DB === 'yes' && !network,
+  browseOnly = !network && !isolated
 const config = {
-  ...settings,
+  ...(isolated ? settings : { owner: '', community: '', worker: '', voters: [], oracle: null }),
+  browseOnly,
   sharedTreasury: true,
-  genesisWallet: network ? env.BUDGET_GENESIS_WALLET || null : settings.owner,
+  genesisWallet: network ? env.BUDGET_GENESIS_WALLET || null : isolated ? settings.owner : null,
   platformBps: num(env.PLATFORM_BPS ?? 500),
   network,
   modes,
   priceRaw: network ? num(env.BUDGET_RAW || 0) : 0,
   budgetMint: env.BUDGET_MINT || null,
 }
-if (!network) config.budgetMint = demo('budget')
+if (isolated) config.budgetMint = demo('budget')
 if (network) {
   if (!env.PROGRAM_ID || !env.PLATFORM || config.platformBps >= 10000)
     throw Error('Set valid program, platform and fee')
@@ -99,15 +105,11 @@ const file =
     ? env.TEST_DB === 'yes'
       ? 'wallet-qa'
       : 'wallet'
-    : env.TEST_DB === 'yes'
-      ? qaPrefix
-      : env.MODE === 'preview'
-        ? 'preview'
-        : 'demo') +
+    : qaPrefix) +
   '.json'
 const db = network ? openWallet(file) : null
 let storageFault = false
-const items = db
+const items = browseOnly ? [] : db
   ? db.list()
   : fs.existsSync(file)
     ? JSON.parse(fs.readFileSync(file))
@@ -115,6 +117,7 @@ const items = db
       ? []
       : seeds(config)
 const save = () => {
+  if (browseOnly) throw Error('Launch registration is unavailable')
   if (db) {
     try {
       return db.save(items)
@@ -139,7 +142,7 @@ const save = () => {
     }
   }
 }
-if (!db) save()
+if (isolated) save()
 const local = 'http://127.0.0.1:' + port
 const base = network && env.PUBLIC_ORIGIN ? env.PUBLIC_ORIGIN : local
 if (
@@ -444,6 +447,86 @@ const relay = createRelay(
         })
     : undefined,
 )
+async function syncLaunch(p, background = false) {
+  const id = p.mint
+  await recoverIssue(conn, p, save)
+  if (background && (p.pendingIssue || (!p.launchSignature && !p.existing)))
+    return p
+  if (p.deployment) {
+    p.campaign = await readPlan(config, p)
+    if (!p.campaign?.launched) {
+      p.chain = null
+      save()
+      return p
+    }
+  }
+
+  const { view } = await inspect(id, config, p.quoteMint)
+  if (!p.existing && p.launchSignature) {
+    const receipt = await conn.getTransaction(p.launchSignature, {
+      commitment: 'finalized',
+      maxSupportedTransactionVersion: 0,
+    })
+    view.atomic =
+      !!receipt &&
+      receipt.meta?.err === null &&
+      hash(Buffer.from(receipt.transaction.message.serialize())) ===
+        p.messageHash
+  }
+  view.checkedAt = Date.now()
+  if (p.deployment) view.campaign = p.campaign
+  view.ruleMatch =
+    view.full &&
+    encode(p.policy).equals(encode(view.state)) &&
+    (!p.deployment || p.campaign?.match === true)
+  view.staticMatch =
+    p.mode === 'Static Split' &&
+    view.matched &&
+    JSON.stringify(view.shares) === JSON.stringify(p.shares)
+  const sigs = await conn.getSignaturesForAddress(
+    pk(view.full ? view.ledger : view.config),
+    { limit: 20 },
+    'finalized',
+  )
+  Object.assign(p, {
+    chain: view,
+    signatures: sigs,
+    mc: view.mc,
+    balance: view.balance,
+    liquidity: view.liquidity,
+    route: view.route,
+    state: view.state || p.state,
+  })
+  if (view.mc) p.points = [...p.points.slice(-99), view.mc]
+  save()
+  return p
+}
+
+const backgroundChecks = new Map()
+if (network && env.TEST_DB !== 'yes') {
+  const index = launchIndexer({
+    items,
+    config,
+    release: env,
+    sync(p) {
+      if (storageFault || locked.has(p.mint)) return
+      const job = exclusive(p.mint, () => syncLaunch(p, true))
+      backgroundChecks.set(p.mint, job)
+      return job.finally(() => backgroundChecks.delete(p.mint))
+    },
+    onError: (mint, e) =>
+      console.warn('Launch verification deferred', mint, redact(e.message)),
+  })
+  if (visionGrpc)
+    watchLogs([config.program], {
+      log: (_, event) => index.notify(event.signature),
+      status: (online) => {
+        if (online) index.tick()
+      },
+    })
+  setInterval(index.tick, 2000).unref()
+  index.tick()
+}
 async function api(url, b, get) {
   const op = url.split('/')[2]
   if (!get && op === 'jito') {
@@ -475,6 +558,8 @@ async function api(url, b, get) {
 }
 async function dispatch(url, b, get) {
   const [op, id] = url.slice(5).split('/')
+  if (browseOnly && !get && !['asset','trade-quote','trade-status','link'].includes(op))
+    throw Error('Launch registration is unavailable')
   if (!get && ['asset', 'trade-quote', 'trade-status'].includes(op))
     return liveApi(id, op, b)
   if (get && op === 'markets') return markets()
@@ -496,12 +581,13 @@ async function dispatch(url, b, get) {
     )
   }
   if (network && !get && op === 'challenge') return auth.begin(b)
+  const published = () => isolated ? items : items.filter(p => publishedLaunch(p, config, env))
   if (get && op === 'profile')
-    return profile(items.map(snapshot), String(pk(id)), network)
+    return profile(published().map(snapshot), String(pk(id)), network)
   if (!get && op === 'link') return link(b)
   if (!get && op === 'first-purchase')
     return firstPurchase(network ? conn : null, b.maximum, b.dev)
-  if (get && op === 'tax')
+  if (get && op === 'tax' && !browseOnly)
     return {
       bps: network
         ? await blockTax(config.program)
@@ -514,12 +600,14 @@ async function dispatch(url, b, get) {
             ).readBigUInt64LE(1096),
           ),
     }
-  if (get && op === 'list')
-    return { config, items: items.map(snapshot).map(({ events, ...p }) => p) }
+  if (get && (op === 'list' || op === 'launches')) {
+    const rows = op === 'launches' ? published() : isolated ? items : items.filter(p => registryEntry(p, config))
+    return { config, items: rows.map(snapshot).map(({ events, ...p }) => p) }
+  }
   if (!get && op === 'create')
     return exclusive(b.mint || 'sandbox-create', () => create(b))
   const p = items.find((x) => x.mint === id)
-  if (!p) throw Error('Unknown mint')
+  if (!p || (!isolated && !registryEntry(p, config))) throw Error('Unknown mint')
   if (
     network &&
     p.settings &&
@@ -556,57 +644,7 @@ async function dispatch(url, b, get) {
       passport: passport(snapshot(p), network),
     }
   if (network) {
-    if (get && op === 'sync') {
-      await recoverIssue(conn, p, save)
-      if (p.deployment) {
-        p.campaign = await readPlan(config, p)
-        if (!p.campaign?.launched) {
-          p.chain = null
-          save()
-          return p
-        }
-      }
-
-      const { view } = await inspect(id, config, p.quoteMint)
-      if (!p.existing && p.launchSignature) {
-        const receipt = await conn.getTransaction(p.launchSignature, {
-          commitment: 'finalized',
-          maxSupportedTransactionVersion: 0,
-        })
-        view.atomic =
-          !!receipt &&
-          receipt.meta?.err === null &&
-          hash(Buffer.from(receipt.transaction.message.serialize())) ===
-            p.messageHash
-      }
-      view.checkedAt = Date.now()
-      if (p.deployment) view.campaign = p.campaign
-      view.ruleMatch =
-        view.full &&
-        encode(p.policy).equals(encode(view.state)) &&
-        (!p.deployment || p.campaign?.match === true)
-      view.staticMatch =
-        p.mode === 'Static Split' &&
-        view.matched &&
-        JSON.stringify(view.shares) === JSON.stringify(p.shares)
-      const sigs = await conn.getSignaturesForAddress(
-        pk(view.full ? view.ledger : view.config),
-        { limit: 20 },
-        'finalized',
-      )
-      Object.assign(p, {
-        chain: view,
-        signatures: sigs,
-        mc: view.mc,
-        balance: view.balance,
-        liquidity: view.liquidity,
-        route: view.route,
-        state: view.state || p.state,
-      })
-      if (view.mc) p.points = [...p.points.slice(-99), view.mc]
-      save()
-      return p
-    }
+    if (get && op === 'sync') return syncLaunch(p)
     if (!get && op === 'receipt') {
       if (!/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(b.signature))
         throw Error('Invalid signature')
@@ -726,7 +764,7 @@ async function dispatch(url, b, get) {
   }
   throw Error('Action unavailable')
 }
-if (!network) {
+if (isolated) {
   setInterval(() => {
     for (const p of items) {
       const d = p.deployment,
@@ -807,7 +845,7 @@ if (!network) {
     }
   }, 3000).unref()
 }
-if (!network)
+if (isolated)
   setInterval(() => {
     for (const p of items) {
       if (!p.labId && p.simCto && settleSimulation(p)) save()
@@ -834,7 +872,7 @@ if (!network)
   }, 15000).unref()
 const files = {
   '/': 'public/index.html',
-  ...(!network && { '/button-options.html': 'legacy-preview/button-options.html' }),
+  ...(isolated && { '/button-options.html': 'legacy-preview/button-options.html' }),
   '/app.js': 'public/app.js',
   '/perihelion.mp4': 'public/perihelion.mp4',
   '/perihelion.webp': 'public/perihelion.webp',
@@ -903,8 +941,8 @@ http
           db?.integrity()
           return json({
             ok: true,
-            mode: network ? 'wallet' : 'sandbox',
-            storage: db ? 'sqlite' : 'local',
+            mode: network ? 'wallet' : isolated ? 'sandbox' : 'markets',
+            storage: db ? 'sqlite' : isolated ? 'local' : 'none',
           })
         } catch {
           res.statusCode = 503
@@ -943,6 +981,7 @@ http
         }
         const work = () => api(url, buf ? JSON.parse(buf) : {}, get)
         const [, , op, mint] = url.split('/')
+        if (mint && backgroundChecks.has(mint)) await backgroundChecks.get(mint).catch(() => {})
         return json(
           await (mint && ['action', 'sync', 'prepare', 'receipt'].includes(op)
             ? exclusive(mint, work)
@@ -1000,5 +1039,5 @@ http
   })
   .setTimeout(45000)
   .listen(port, '127.0.0.1', () =>
-    console.log('BUDGET', base, network ? 'wallet' : 'sandbox'),
+    console.log('BUDGET', base, network ? 'wallet' : isolated ? 'sandbox' : 'markets'),
   )

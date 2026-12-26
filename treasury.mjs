@@ -1,4 +1,12 @@
-import { PublicKey, SystemProgram, Transaction } from '@solana/web3.js'
+import {
+  PublicKey,
+  SystemProgram,
+  Transaction,
+  TransactionMessage,
+  VersionedTransaction,
+} from '@solana/web3.js'
+import { withFees } from './fee-instructions.mjs'
+import { TIP, verifyFees } from './fee-policy.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { num, pk, demo } from './engine.mjs'
 import { assertNetwork } from './authority.mjs'
@@ -96,9 +104,21 @@ export async function preview(rpc, rows) {
       )
   })
   const block = await rpc.getLatestBlockhash('finalized')
-  const tx = treasuryTransfer(rows, block.blockhash)
-  const fee = (await rpc.getFeeForMessage(tx.compileMessage(), 'finalized'))
-    .value
+  const tx = new VersionedTransaction(
+    new TransactionMessage({
+      payerKey: pk(owner),
+      recentBlockhash: block.blockhash,
+      instructions: withFees(
+        treasuryTransfer(rows, block.blockhash).instructions,
+        pk(owner),
+      ),
+    }).compileToV0Message(),
+  )
+  const destination = verifyFees(tx.message)
+  const bytes = tx.serialize()
+  if (bytes.length > 1232)
+    throw Error('Split these payouts into smaller batches.')
+  const fee = (await rpc.getFeeForMessage(tx.message, 'finalized')).value
   if (!Number.isSafeInteger(fee) || fee <= 0)
     throw Error('Could not verify the network fee.')
   const { value } = await rpc.simulateTransaction(tx)
@@ -106,5 +126,15 @@ export async function preview(rpc, rows) {
     throw Error(
       'Simulation failed. Check that the owner has enough SOL for the network fee.',
     )
-  return { ...state, ...block, fee, total, left, list }
+  return {
+    ...state,
+    ...block,
+    fee,
+    total,
+    left,
+    list,
+    destination,
+    tip: TIP,
+    raw: Buffer.from(bytes).toString('base64'),
+  }
 }

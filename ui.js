@@ -130,7 +130,7 @@ const api = async (path, data, signal) => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(data),
         }
-      : {},
+      : {signal},
   )
   const x = await r.json()
   if (!r.ok) throw Error(x.error)
@@ -324,7 +324,7 @@ const badge = (p) =>
   '</span>'
 function ledger(mine) {
   return mine
-    ? items.filter((p) => p.owner === (config.network ? owner : config.owner))
+    ? items.filter((p) => p.owner === (config.network || config.browseOnly ? owner : config.owner))
     : items
 }
 function feeValue(p) {
@@ -461,6 +461,7 @@ function bindList(mine) {
     draw()
   }
   draw()
+  return draw
 }
 entrance()
 backdrop()
@@ -482,32 +483,39 @@ function publicMarket(key) {
     '<div class="wrap liveTitle"><a href="#index" class="button backBoard" aria-label="Live markets" title="Live markets">←</a><div class="assetBanner"><h1>Market</h1></div></div><div class="wrap markets tradeGrid"><section class="terminal"></section><aside class="orderStack"><div class="orderBox externalTrade" hidden></div><section class="flowBox"></section></aside><div class="belowMarket"></div></div>'
   markets.open($('.terminal'), key)
 }
-function directory(key) {
-  const local = key === 'local'
-  const leaders = local
-    ? items
-        .filter((p) => Number.isFinite(p.mc))
-        .sort((a, b) => b.mc - a.mc)
-        .slice(0, 3)
-    : []
-  const shortcuts = leaders.length
+function leadersMarkup() {
+  const leaders = items
+    .filter((p) => Number.isFinite(p.mc))
+    .sort((a, b) => b.mc - a.mc)
+    .slice(0, 3)
+  return leaders.length
     ? '<div class="cast"><span>Top market caps</span>' +
-      leaders
-        .map(
-          (p) =>
-            '<a href="#token/' +
-            p.mint +
-            '">' +
-            logo(p) +
-            '<b>$' +
-            esc(p.symbol) +
-            '</b><span>' +
-            money(p.mc) +
-            '</span></a>',
-        )
-        .join('') +
-      '</div>'
+        leaders
+          .map(
+            (p) =>
+              '<a href="#token/' +
+              p.mint +
+              '">' +
+              logo(p) +
+              '<b>$' +
+              esc(p.symbol) +
+              '</b><span>' +
+              money(p.mc) +
+              '</span></a>',
+          )
+          .join('') +
+        '</div>'
     : ''
+}
+let refreshDirectory
+function directory(key) {
+  const local = key === 'local' || key === 'budget'
+  const empty = local && !items.length
+  const launches =
+    config.network || config.browseOnly ? '#index/budget' : '#index/local'
+  if (local && location.hash !== launches)
+    history.replaceState(history.state, '', launches)
+  refreshDirectory = undefined
   $('#app').innerHTML =
     '<section class="mastIndex"><h1><span>Launchpad</span></h1><div class="feedTop"></div><a class="actionLink" href="#create">' +
     speedMark('Create token', 'create') +
@@ -517,15 +525,20 @@ function directory(key) {
       : '<section class="trendDesk" aria-label="Top tokens by hourly trading volume" hidden></section>') +
     '<div class="wrap sources"><a href="#index" aria-current="' +
     !local +
-    '">Live markets</a><a href="#index/local" aria-current="' +
+    '">Live markets</a><a href="' +
+    launches +
+    '" aria-current="' +
     local +
     '">' +
     'BUDGET launches' +
     '</a><span class="sourceSpace"></span></div>' +
-    (local
-      ? tape() + shortcuts + list()
-      : '<section class="wrap liveBoard"></section>')
+    (empty
+      ? '<section class="wrap launchEmpty" role="status"><h2>No BUDGET launches yet</h2><a href="#index">Explore live markets ↗</a></section>'
+      : local
+        ? tape() + leadersMarkup() + list()
+        : '<section class="wrap liveBoard"></section>')
   highlight($('.mastIndex .actionLink'))
+  if (empty) return
   viewControl($('.sources'), $('#app'))
   if (local) {
     $('.feedTop').append($('.tools .search'))
@@ -538,8 +551,49 @@ function directory(key) {
         textContent: 'Est. cap',
       }),
     )
-    bindList(false)
+    const redraw = bindList(false)
+    refreshDirectory = () => {
+      $('.cast')?.remove()
+      $('.tape').outerHTML = tape() + leadersMarkup()
+      redraw()
+    }
   } else markets.table($('.liveBoard'))
+}
+let stopDirectory
+function watchDirectory(id) {
+  let timer,
+    busy = false
+  const controller = new AbortController()
+  async function refreshBoard() {
+    if (id !== routeId || busy) return
+    clearTimeout(timer)
+    if (document.hidden) return
+    busy = true
+    try {
+      const next = await api('launches', null, controller.signal)
+      if (
+        id !== routeId ||
+        JSON.stringify(next.items) === JSON.stringify(items)
+      )
+        return
+      items = next.items
+      config = next.config
+      if (!refreshDirectory || !items.length) directory('budget')
+      else refreshDirectory()
+    } catch {
+      // Keep the last confirmed set during a temporary disconnection.
+    } finally {
+      busy = false
+      if (id === routeId) timer = setTimeout(refreshBoard, 5000)
+    }
+  }
+  timer = setTimeout(refreshBoard, 5000)
+  document.addEventListener('visibilitychange', refreshBoard)
+  return () => {
+    clearTimeout(timer)
+    controller.abort()
+    document.removeEventListener('visibilitychange', refreshBoard)
+  }
 }
 function launchIntro(p) {
   const d = p.deployment
@@ -1051,7 +1105,7 @@ function wireWizard(f, launch) {
     f.dispatchEvent(new Event('stepchanged'))
   }
   function confirmLaunch() {
-    if (f.dataset.sending || $('#launchDialog') || !f.isConnected) return
+    if (config.browseOnly || f.dataset.sending || $('#launchDialog') || !f.isConnected) return
     const el = f.elements
     el.deadlineLaunch.value = Math.floor(Date.now() / 1000) + 86400
     el.rate.value = el.maxTax.value = '0'
@@ -2088,8 +2142,10 @@ function builder(index) {
       }
       $('#conflict').append(link)
     }
-    $('#submit').disabled = !!conflict || !!f.dataset.sending
-    const caption = f.dataset.sending
+    $('#submit').disabled = config.browseOnly || !!conflict || !!f.dataset.sending
+    const caption = config.browseOnly
+      ? 'Launch unavailable'
+      : f.dataset.sending
       ? 'Preparing…'
       : config.network
         ? !owner
@@ -2974,6 +3030,8 @@ async function developer(address) {
 }
 let releaseGuide
 async function route() {
+  stopDirectory?.()
+  stopDirectory = undefined
   releaseGuide?.()
   releaseGuide = undefined
   $('#launchDialog')?.close()
@@ -2996,21 +3054,25 @@ async function route() {
       animateScene()
       return
     }
-    const x = await api('list')
+    const directoryPage = page === 'index' && (key === 'local' || key === 'budget')
+    const x = await api(directoryPage ? 'launches' : 'list')
     if (id !== routeId) return
     items = x.items
     config = x.config
     nav(page)
     scrollTo(0, 0)
     if (page === 'profile') await developer(key)
-    else if (page === 'index') directory(key)
+    else if (page === 'index') {
+      directory(key)
+      if (directoryPage && (config.network || config.browseOnly)) stopDirectory = watchDirectory(id)
+    }
     else if (page === 'market') publicMarket(key)
     else if (page === 'create') builder(key)
     else if (page === 'dashboard') {
       mountDashboard($('#app'), {
         config,
         items: ledger(true),
-        account: () => (config.network ? owner : config.owner),
+        account: () => (config.network || config.browseOnly ? owner : config.owner),
         active: () => routeId === id,
         api,
         esc,
