@@ -1,35 +1,55 @@
-# CTO и распределение SOL держателям
+# Holder distributions
 
-До CTO сохраняется выбранное правило. Срок равен семи суткам по часам сети с момента активации казны или последней подтверждённой подписи создателя. Сделки и открытая вкладка этот срок не продлевают. При нулевой доле создателя CTO не включается.
+A launch can route fees to eligible holders directly. A second path, community takeover (CTO), applies when a creator with a positive fee share misses the seven-day check-in deadline. Both paths use the mint's holder reserve.
 
-## Расписание после CTO
+## Creator check-in
 
-Для каждого mint программа проверяет сумму к началу окна в 00:00, 06:00, 12:00 и 18:00 UTC. При остатке от 1 SOL включительно исполнитель запрашивает снимок и распределяет весь этот остаток. Если денег меньше, снимок не запрашивается и сумма переносится. Считаются только зачисления в CTO-казну строго до границы окна за вычетом уже выплаченного. Сборы, которые ещё находятся в Pump или основной казне, пока не учитываются.
+The seven-day clock starts when the treasury is activated. Each confirmed creator check-in resets it using Solana time. Trading or leaving a browser tab open has no effect. Launches with a zero creator share have no check-in deadline.
 
-Программа использует часы Solana. При первом поступлении в окне она сохраняет накопленную сумму до этого поступления. Переводы с отметкой времени ровно на границе окна учитываются на следующей проверке. Например, если к 06:00 было 0,9 SOL и в 06:05 поступило ещё 0,2 SOL, ближайшая возможная раздача 1,1 SOL пройдёт после 12:00 UTC.
+Until the deadline, the original fee rule applies with no additional withholding. At expiry the program stops creator payouts and rejects late check-ins. This change is permanent. Distributable fees after the platform share go to holders, even if the original rule named another recipient or funded a buyback. Existing obligations and permanently retained funds stay in place.
 
-В каждом окне можно начать максимум один раунд. Список держателей отражает финализированный слот снимка внутри этого окна. Если исполнитель опоздал, баланс казны фиксируется на границе окна, а состав держателей определяется на момент снимка. При пропуске окна сумма переносится. Если нет подходящих владельцев, деньги остаются в казне. Частично выполненный раунд продолжается с последнего перевода без ожидания и повторной проверки минимума. Следующий раунд не начнётся до завершения текущего.
+The keeper collects fees through Pump and calls `run`. Anyone can submit a distribution. The first positive net allocation creates a program-owned account derived from `cto` and the mint. The caller covers the network fee and any missing rent for 208 bytes. Use `getMinimumBalanceForRentExemption(208)` to estimate rent. Neither rent nor unsolicited transfers count toward payouts.
 
-## После дедлайна
+## When a round can begin
 
-1. С момента дедлайна программа блокирует дальнейшие выплаты разработчику и отклоняет опоздавшие подтверждения. Исполнитель собирает комиссии через Pump и вызывает run. Любой участник может вызвать распределение.
-2. При первом положительном остатке после доли платформы программа создаёт отдельный PDA с seeds `cto` и mint, принадлежащий BUDGET. Вызывающий оплачивает сетевую комиссию и недостающую rent для 208 байт. Стоимость можно получить через getMinimumBalanceForRentExemption(208). Rent и случайные внешние переводы не входят в распределяемые средства. Без поступлений выплат нет.
-3. До CTO ничего дополнительно не удерживается. После срока остаток новых выплат не идёт на заданный при запуске адрес, на будущие запуски или в новые резервы для выкупа. Обязательства, созданные до дедлайна, не изымаются.
-4. Оператор запрашивает полный снимок Token-2022 по mint в финализированном слоте не раньше создания резерва. Это момент расчёта соответствующего раунда. Снимок может быть позже пропуска срока. Нужен RPC с поддержкой getProgramAccounts, withContext и minContextSlot. Используется текущий баланс. Длительность владения не учитывается.
-5. Расчёт объединяет счета одного владельца. Исключены нулевые балансы, известный адрес разработчика, системный нулевой адрес, владельцы вне кривой Ed25519, включая PDA пула, эскроу и программных кошельков. Кастодиальный адрес считается одним получателем. Отдельный кошелёк разработчика может получить обычную долю за токены, которыми он владеет. Скрытые связи между адресами не устанавливаются.
-6. Два разных проверяющих подписывают одно сообщение с началом шестичасового окна, слотом, суммой раунда, совокупным балансом, числом кошельков, порядковым номером и хешем списка. Плательщик оплачивает отправку. Без обеих подписей новая выплата держателям не начинается. Программа не имеет самостоятельного доступа к истории всех Token-2022 аккаунтов. Оба проверяющих вместе способны утвердить неверные данные, поэтому нужна независимая инфраструктура. Количество и остатки на кошельках должны сверяться с архивом на точно том же слоте.
-7. Публичный исполнитель отправляет до 16 переводов за транзакцию. Программа сверяет продолжение списка, курсор, номер раунда и адреса. Сумма равна разности двух округлённых вниз долей от накопительного баланса. В итоге сумма выплат равна сумме раунда. Отдельному кошельку может достаться ноль при округлении меньше одного лампорта. Подпись получателя не нужна. Новые поступления во время раздачи остаются для следующего снимка.
+The program checks four boundaries each day at **00:00, 06:00, 12:00 and 18:00 UTC**. The amount available for a new round is the sum credited to the holder reserve strictly before the boundary, less payments already made. Uncollected Pump fees and amounts still in the main treasury do not count.
 
-## Конфигурация
+- **At least 1 SOL** qualifies the entire available amount for a round.
+- **Below 1 SOL**, the balance rolls forward without requesting a snapshot.
+- **Exactly on the boundary**, a new deposit first counts at the next boundary.
 
-Сборка для локальных VM распознаёт только два тестовых ID программ и тестовые подписи. Их нельзя использовать в реальной сети. Для отдельной проверенной сборки задайте до компиляции публичные адреса CTO_SNAPSHOT_A и CTO_SNAPSHOT_B и используйте другой PROGRAM_ID. Без указания проверяющих для этого ID программа не инициализирует новые правила с долей создателя. Не включайте тестовые ключи в production. Сверьте байткод, независимость подписантов и права обновления.
+On the first credit of each window, the program records the balance just before that credit. For example, a reserve with 0.9 SOL at 06:00 that receives 0.2 SOL at 06:05 first qualifies for a 1.1 SOL round at 12:00 UTC.
 
-В режиме wallet помимо обычной конфигурации оператора нужны KEEPER_CTO=enabled, CTO_SNAPSHOT_A, CTO_SNAPSHOT_B и разные пути CTO_MODULE_A и CTO_MODULE_B. Для реального исполнения также нужны KEEPER_SEND=enabled и SIGNER_MODULE. По умолчанию отправка выключена. Используйте отдельные внешние сервисы для двух проверяющих. Каждый модуль экспортирует attest(messageBytes, {network, program, mint, manifest, actor}), возвращающий 64 байта подписи. Каждый сервис должен самостоятельно проверить сеть, программу, адрес оператора, истечение срока, резерв и архив на указанном слоте. Для проверки сообщения вызовите checkCommitMessage из cto.mjs с собственным scan из buildSnapshot и независимо прочитанным reserve. Укажите now и snapshotTime в секундах Unix по времени сети для текущего слота и слота снимка. Оба должны находиться в одном шестичасовом окне. Не подписывайте присланный список вслепую.
+Only one round can start per window. A missed window or an empty list of eligible holders leaves the balance in reserve. A partially paid round resumes at its confirmed cursor without waiting for another window or meeting the threshold again. It must finish before another round starts.
 
-Формат BDGCTO03 использует 208 байт. Прежние тестовые резервы BDGCTO02 и их снимки несовместимы. Для старых резервов потребуется отдельная миграция. Храните зарезервированные снимки в data/cto с резервной копией. API /api/holders/<mint> отдаёт список последнего синхронизированного раунда. Потеря списка остановит продолжение раунда до восстановления. Контрольная сумма проверяется по состоянию программы. При сбое между страницами автоматическое продолжение идёт от подтверждённого курсора. Недоступный RPC, нехватка SOL оператора, недостаточная rent для ранее пустого кошелька получателя и отсутствие подписей могут отложить выплату. Если пустой адрес не может принять малую выплату, потребуется пополнить его до rent и повторить страницу. Оператору нужны ограничения расходов и мониторинг таких случаев. Плата за сеть не вычитается из раздачи.
+## Who receives SOL
 
-## Стенд
+The balance cutoff and the holder snapshot are separate. The keeper takes a full Token-2022 snapshot for the mint at a finalized slot within the current window, at or after reserve creation. A late keeper may therefore use a later set of holders than the set at the boundary. The calculation uses balances at that slot, with no weighting for holding time.
 
-[Сценарий с двумя фактическими держателями и повтором](bank/cto-cto.log) · [Миграция и CTO](bank/split-cto.log) · [Проверки адресов и группировки](tests/cto.test.mjs).
+1. Query all token accounts for the mint using `getProgramAccounts` with `withContext` and `minContextSlot`. Record the actual finalized slot and reconcile all balances with supply before applying exclusions.
+2. Aggregate by owner. Exclude zero balances, the known creator address, the all-zero system address and owners outside the Ed25519 curve, including program addresses for pools and escrow.
+3. Count a custodian as one owner. Separate wallets belonging to the same person cannot be reliably linked. A creator's other wallet may qualify based on its balance.
+4. Two independent witnesses verify the list against their own archives at that exact slot. Both sign the same message covering the window start, snapshot slot, round amount, total eligible balance, owner count, sequence number and list hash.
+5. The keeper submits up to 16 transfers per transaction. The program checks the round, cursor, addresses and list continuation. Recipients do not sign. The payer covers network costs separately.
 
-Стенд LiteSVM использует локальные подписи и копии программ Pump. Для проверки порога в основную казну внесены дополнительные тестовые лампорты. Два последовательных раунда выплатили по 1 SOL, повтор в том же окне отклонён. Оба проверяющих в тесте эмулируются. В простой песочнице без плана отображается программная симуляция по локальным сделкам. Ни внешние подписанты, ни mainnet не запускались. Нужны независимый аудит, проверка с реальным архивом слотов и нагрузочные тесты.
+Each transfer is the difference between two cumulative shares, each rounded down to whole lamports. The sum equals the round amount. A very small share may round to zero. New credits during a round carry forward.
+
+## Witness configuration
+
+The program cannot read the full history of Token-2022 accounts. Both witnesses together could approve an incorrect list. Use independent infrastructure, signing authorities and historical data. An RPC minimum slot alone cannot prove balances at an exact historical slot.
+
+The VM build recognizes two development program IDs with their own keys. For deployment, compile with a different `PROGRAM_ID` and distinct public keys in `CTO_SNAPSHOT_A` and `CTO_SNAPSHOT_B`. A deployment without configured witnesses cannot initialize a new creator-paying rule. Verify the deployed bytes and upgrade authority before enabling payments.
+
+Configure `SIGNER_MODULE`, `CTO_MODULE_A` and `CTO_MODULE_B` as described in the [operator guide](ops/README.md). Sending requires `KEEPER_CTO=enabled` and `KEEPER_SEND=enabled`. Each witness implements `attest(messageBytes, { network, program, mint, manifest, actor })` and returns a 64-byte signature.
+
+Each service must independently check the network, program, operator, deadline, reserve and archived accounts. Use `checkCommitMessage` in [cto.mjs](cto.mjs) with a separately constructed `buildSnapshot` scan and independently read reserve. Supply `now` and `snapshotTime` as network Unix timestamps in seconds. Both must fall within the same six-hour window.
+
+## Recovery and verification
+
+The `BDGCTO03` format uses 208 bytes. Earlier `BDGCTO02` reserves and snapshots require a separate migration.
+
+Back up the committed lists in `data/cto`. The endpoint `/api/holders/<mint>` returns the latest synchronized round. If a list is lost, restore it and verify its checksum against the program before resuming at the confirmed cursor.
+
+Missing signatures, RPC failures and low operator balances can delay a round. A previously empty recipient address may need a rent top-up before it can receive a small payout. Check the failed page, fund any required rent separately and retry from the confirmed cursor. Monitor errors and operator costs.
+
+[Address and aggregation checks](tests/cto.test.mjs) and the [VM suite](bank/verify.ps1) cover grouping and payout behavior. A two-holder run used additional lamports to exercise the threshold, paid 1 SOL in each of two consecutive rounds and rejected a repeat within the same window. That run used local witnesses. Verify independent signers, archive accuracy and throughput separately before deployment.

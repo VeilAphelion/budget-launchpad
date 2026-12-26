@@ -9,10 +9,10 @@ async function api(path, options) {
 api('/status')
   .then((x) => {
     el('state').textContent = [
-      'Казна   ' + x.platform,
-      'Подпись ' + x.owner,
-      'Баланс  ' + sol(x.balance),
-      'Резерв  ' + sol(x.minimum),
+      'Treasury      ' + x.platform,
+      'Owner wallet  ' + x.owner,
+      'Balance       ' + sol(x.balance),
+      'Rent reserve  ' + sol(x.minimum),
     ].join('\n')
   })
   .catch((e) => (el('state').textContent = e.message))
@@ -35,7 +35,7 @@ el('check').onclick = async () => {
       .map((line) => {
         const [address, amount, ...extra] = line.trim().split(/\s+/)
         if (extra.length || !amount)
-          throw Error('Укажи адрес и сумму в каждой строке')
+          throw Error('Enter a wallet address and a SOL amount on each line.')
         return { address, sol: amount }
       })
     const x = await api('/preview', {
@@ -46,9 +46,9 @@ el('check').onclick = async () => {
     if (raw !== el('rows').value) return
     el('result').textContent = [
       ...x.list.map((r) => r.address + '  ' + sol(r.lamports)),
-      'Всего ' + sol(x.total),
-      'Остаток ' + sol(x.left),
-      'Комиссия ' + sol(x.fee),
+      'Total              ' + sol(x.total),
+      'Remaining balance  ' + sol(x.left),
+      'Network fee        ' + sol(x.fee),
     ].join('\n')
     pending = x
     el('send').hidden = false
@@ -69,10 +69,10 @@ el('send').onclick = async () => {
   try {
     const wallet = window.phantom?.solana ?? window.solflare ?? window.solana
     if (!wallet?.signAndSendTransaction)
-      throw Error('Подключи Solana-кошелёк в браузере.')
+      throw Error('Connect a Solana wallet in your browser.')
     await wallet.connect()
     if (String(wallet.publicKey) !== x.owner)
-      throw Error('Выбери кошелёк владельца казны.')
+      throw Error('Select the treasury owner’s wallet.')
     const basePubkey = new PublicKey(x.owner),
       programId = SystemProgram.programId
     const fromPubkey = await PublicKey.createWithSeed(
@@ -81,7 +81,7 @@ el('send').onclick = async () => {
       programId,
     )
     if (String(fromPubkey) !== x.platform)
-      throw Error('Адрес казны не совпадает.')
+      throw Error('The derived treasury address does not match.')
     const tx = new Transaction({
       feePayer: basePubkey,
       recentBlockhash: x.blockhash,
@@ -99,11 +99,11 @@ el('send').onclick = async () => {
       )
     const receipt = await wallet.signAndSendTransaction(tx)
     el('notice').textContent =
-      'Отправлено. Проверь подтверждение в кошельке перед следующей выплатой. ' +
+      'Transaction sent. Check confirmation in your wallet before the next payout. ' +
       (receipt.signature ?? receipt)
   } catch (e) {
     el('notice').textContent =
-      e.message + ' Проверь историю кошелька перед повтором.'
+      e.message + ' Check your wallet history before retrying.'
   } finally {
     el('rows').disabled = el('check').disabled = false
   }

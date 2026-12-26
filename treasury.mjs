@@ -35,7 +35,7 @@ export async function treasuryStatus(rpc) {
 
 export function payouts(rows) {
   if (!Array.isArray(rows) || rows.length < 1 || rows.length > 8)
-    throw Error('Укажи от 1 до 8 получателей')
+    throw Error('Enter 1 to 8 recipients.')
   const seen = new Set([platform, String(system)])
   return rows.map(({ address, sol }) => {
     const lamports = num(sol, 9)
@@ -45,7 +45,7 @@ export function payouts(rows) {
       String(pk(address)) !== address ||
       seen.has(address)
     )
-      throw Error('Проверь адреса, повторы и суммы')
+      throw Error('Check the addresses and amounts, and remove any duplicates.')
     seen.add(address)
     return { address, lamports }
   })
@@ -77,7 +77,9 @@ export async function preview(rpc, rows) {
   const total = list.reduce((n, x) => n + x.lamports, 0)
   const left = state.balance - total
   if (!Number.isSafeInteger(total) || left < state.minimum)
-    throw Error('Недостаточно SOL с учётом резерва казны')
+    throw Error(
+      'The transfer would leave less than the required treasury reserve.',
+    )
   const recipients = await rpc.getMultipleAccountsInfo(
     list.map((x) => pk(x.address)),
     'finalized',
@@ -90,7 +92,7 @@ export async function preview(rpc, rows) {
           !PublicKey.isOnCurve(pk(list[i].address).toBytes())
     )
       throw Error(
-        'Нужен адрес SOL-кошелька. Проверь также минимальный перевод на новый адрес.',
+        'Enter a SOL wallet address. For a new address, check the minimum transfer amount.',
       )
   })
   const block = await rpc.getLatestBlockhash('finalized')
@@ -98,9 +100,11 @@ export async function preview(rpc, rows) {
   const fee = (await rpc.getFeeForMessage(tx.compileMessage(), 'finalized'))
     .value
   if (!Number.isSafeInteger(fee) || fee <= 0)
-    throw Error('Не удалось проверить комиссию')
+    throw Error('Could not verify the network fee.')
   const { value } = await rpc.simulateTransaction(tx)
   if (value.err)
-    throw Error('Симуляция не прошла. Проверь баланс владельца для комиссии.')
+    throw Error(
+      'Simulation failed. Check that the owner has enough SOL for the network fee.',
+    )
   return { ...state, ...block, fee, total, left, list }
 }

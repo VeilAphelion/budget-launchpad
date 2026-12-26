@@ -28,6 +28,7 @@ try {
     }),
   )
   await page.goto('http://127.0.0.1:4207/')
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en')
   await page.evaluate((address) => {
     window.phantom = {
       solana: {
@@ -45,6 +46,7 @@ try {
     await page.fill('#rows', address + ' 0.001')
     await page.click('#check')
     await page.waitForSelector('#send')
+    assert.match(await page.locator('#result').innerText(), /Network fee/)
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth),
       width,
@@ -56,7 +58,7 @@ try {
   await page.click('#check')
   await page.click('#send')
   await page.waitForFunction(() =>
-    document.querySelector('#notice').textContent.includes('владельца'),
+    document.querySelector('#notice').textContent.includes('treasury owner'),
   )
   assert.equal(await page.evaluate(() => window.previewBytes), undefined)
   await page.evaluate((key) => (window.phantom.solana.publicKey = key), owner)

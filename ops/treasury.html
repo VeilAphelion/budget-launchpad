@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>BUDGET · Казна SOL</title>
+  <title>BUDGET · Platform treasury</title>
   <style>
     body {
       color: #e8eff7;
@@ -65,23 +65,26 @@
     }
   </style>
   <strong>BUDGET · Solana mainnet</strong>
-  <h1>Выплаты из казны</h1>
-  <pre id="state">Проверяю казну…</pre>
+  <h1>Platform treasury payouts</h1>
+  <pre id="state">Checking treasury balance…</pre>
   <hr />
   <p>
-    Только SOL платформы. Комиссию сети оплачивает владелец. Перед подписью
-    сверь все адреса и суммы в кошельке.
+    Only the platform’s SOL is available here. The owner pays the network fee.
+    Check all addresses and amounts in your wallet before signing.
   </p>
-  <label for="rows">Адрес и сумма в SOL через пробел, до 8 строк</label>
+  <label for="rows"
+    >Enter one wallet address and SOL amount per line, separated by a space. Up
+    to 8 recipients.</label
+  >
   <textarea
     id="rows"
     rows="5"
     spellcheck="false"
-    placeholder="Адрес 0.01"
+    placeholder="WalletAddress 0.01"
   ></textarea>
-  <button id="check">Проверить перевод</button>
+  <button id="check">Review transfer</button>
   <pre id="result" role="status"></pre>
-  <button id="send" hidden>Подписать и отправить в кошельке</button>
+  <button id="send" hidden>Sign and send in wallet</button>
   <p id="notice"></p>
   <script src="/web3.js"></script>
   <script src="/review.js"></script>

@@ -1,6 +1,6 @@
 # BUDGET operations
 
-The public repository contains source and test fixtures. The local operator profile, live databases, RPC credentials, service certificates, compiled Solana binaries and wallet keys stay outside Git.
+Keep the operator profile, live databases, RPC credentials, service certificates, compiled Solana binaries and wallet keys outside Git.
 
 ## Platform treasury
 

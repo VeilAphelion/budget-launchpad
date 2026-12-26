@@ -1,21 +1,20 @@
-# BUDGET · состояние локальной сборки
+# Deployment checklist
 
-Запуск с реальными средствами пока не разрешён проверками. Сайт работает локально на 127.0.0.1:4195 в режиме preview. Создание токенов использует локальную среду. Торговый терминал сторонних токенов работает отдельно и может запрашивать реальные подписи. Тесты не подключали кошелёк владельца и не отправляли транзакции во внешнюю сеть.
+Use this checklist to identify a build, reproduce its checks and decide whether to enable signing. Keep deployment credentials, account keys and operator data outside the repository.
 
-## Что проверено
+## Build verification
 
-Локальная сборка budget.so занимает 292 992 байта. SHA-256 равен `b5ddfdd3a34dc39421d4b1a25605c17921e51786dc344d823cb94ef3af830f1c`. Этот хеш получен с локальными подписантами. Для выпуска потребуется новая проверенная сборка.
+The development build referenced here used local signers. Its `budget.so` was 292,992 bytes with SHA-256 `b5ddfdd3a34dc39421d4b1a25605c17921e51786dc344d823cb94ef3af830f1c`. Build a new artifact with the intended authorities, review it and record its own digest.
 
-- Прошли 7 тестов Rust, набор тестов Node, 46 сценариев LiteSVM и 5 локальных сценариев браузерной подписи. Для браузерных сценариев использованы эмуляторы отправки транзакций.
-- Матрица из 270 сочетаний включает Public, Invite и Holders, 15 допустимых сочетаний правил комиссий с получателями и шесть вариантов первой покупки. Отдельно проверены выплаты держателям, автоматический выкуп со сжиганием и учёт четырёх токенов в одной казне.
-- Отдельно проверены выбор следующего выпуска по кошельку, срабатывание Milestones, удержание сверх Limit, режим накопления BUDGET и зачисление прямой выплаты Pump по двум подписям.
-- Эти проверки локальные. Запросы к mainnet для проверки версий программ и интерфейсов выполняются только на чтение.
+The recorded verification covered seven Rust checks, the Node suite, 46 LiteSVM scenarios and five browser signing flows with simulated submission. The 270-case matrix combines three launch types, 15 valid fee rule and recipient combinations, and six initial purchase configurations.
 
-[Порядок запуска основной монеты и правила учёта](ops/SHARED-TREASURY.md).
+Additional cases covered holder payments, automated buy and burn, four mints sharing one treasury, selecting the next issuance from a developer wallet, milestone activation, excess funds above a lifetime cap, BUDGET reserve accumulation and crediting an external Pump distribution with two signatures.
 
-## Как повторить
+These checks used no owner wallet and sent no transactions to mainnet. RPC checks of deployed programs and interfaces are read-only. The external market terminal has a separate mainnet order flow.
 
-Из папки budget-launchpad с установленными зависимостями и Node 24. В Windows необходимы Rust и локальные platform-tools для сборки, Chrome для headless, Python с solders 0.29.0 для LiteSVM. Среда использует только папку .tools/vm-py данного проекта. Если Python расположен отдельно, задайте VM_PYTHON.
+## Reproduce the checks
+
+Start in the repository root with Node.js 24 and the dependencies in the [development guide](DEVELOPMENT.md). On Windows, install Rust, the platform tools, Chrome and Python with `solders==0.29.0`. Use the project package directory `.tools/vm-py` or configure `VM_PACKAGES`. Set `VM_PYTHON` if the Python executable is elsewhere.
 
 ```powershell
 $env:Path="$HOME/.cargo/bin;$env:Path"
@@ -31,16 +30,23 @@ node tests/launch-matrix.mjs --full
 node preflight.mjs --rpc --strict
 ```
 
-Последняя команда возвращает ненулевой код при отсутствии настроек. Для повторения тестов создания и выплат запустите сервер с TEST_DB=yes, MODE=sandbox, PORT=39471. Во второй консоли с теми же переменными выполните node tests/dashboard.mjs, node tests/holders-ui.mjs и node tests/ui.mjs. Указанные действия изменяют только изолированные тестовые данные. Для проверки верстки используйте tests/desktop.mjs, tests/discovery.mjs и tests/studio.mjs на порту 4195.
+Strict preflight returns a nonzero exit code when required settings are missing. Review each finding before enabling any signing service.
 
-## Подготовка выпуска
+For creation and payout flows, run `node server.mjs` with `TEST_DB=yes`, `MODE=sandbox` and `PORT=39471`. In another shell with the same settings, run `node tests/dashboard.mjs`, `node tests/holders-ui.mjs` and `node tests/ui.mjs`. These scripts write to the isolated database. For layout checks on port 4195, use `tests/desktop.mjs`, `tests/discovery.mjs` and `tests/studio.mjs`.
 
-1. Требуются отдельные публичные адреса PROGRAM_ID, PLATFORM, ORACLE и OPERATOR. Для двух независимых подписантов CTO задайте CTO_SNAPSHOT_A и CTO_SNAPSHOT_B при сборке. Подготовьте отдельную финальную сборку и повторите все проверки. Локальные идентификаторы запрещены. Проверка байтов в preflight дополняет проверку подписей и не гарантирует доверия подписантам.
-2. Настройте PUBLIC_ORIGIN с HTTPS. Внешний прокси должен перезаписывать Host и X-Real-IP, ограничивать подключения и поддерживать SSE. Сервер слушает loopback. HELIUS_KEY остаётся на сервере. Для метаданных требуется PINATA_JWT или постоянный HTTPS URI. Для Holders нужен BUDGET_MINT с 6 десятичными знаками и проверкой реального mint. Без него Holders остаётся локальным сценарием.
-3. Подготовьте защищённый SIGNER_MODULE с методом sign(messageBytes, context) и двумя разными проверяющими CTO_MODULE_A и CTO_MODULE_B с методом attest(messageBytes, request). Модули возвращают подпись из 64 байт. Пример логики проверки в witness.mjs. Каждый сервис должен использовать собственные доверенные настройки, источник истории по точному финализированному слоту и отдельный подписант. Нужна полная выгрузка счетов с проверкой общей эмиссии. Обычный minContextSlot не фиксирует исторический слот. Отсутствие достоверной выгрузки останавливает раунд. Модули, архивы и операционные ключи не предоставлены.
-4. Сверьте полномочия обновления. RELEASE_SHA256 задаёт проверенный хеш, UPGRADE_AUTHORITY — адрес или immutable. До запуска провести независимую проверку контракта, сценариев замены полномочий и внешних сервисов. Реальную сеть, подтверждение в кошельках и исполнение на Jito локальные проверки не сертифицируют.
-5. Настройте дневной лимит числа транзакций KEEPER_DAILY_TX_LIMIT, мониторинг остатка, ошибок и data/keeper-health.json. Этот файл отражает завершение цикла, но не гарантирует успех всех выплат. KEEPER_MINTS принимает явные mint, buybacks или launches. Последний вариант автоматически подбирает новые подписанные запуски с подтверждением выпуска в реестре. Используйте один процесс исполнителя. Пока не подготовлен безопасный контур, KEEPER_SEND, KEEPER_DELIVERY и KEEPER_CTO остаются выключенными. Пока не подписан выпуск, платное выполнение не запускать.
-6. В режиме кошелька реестр хранится в data/wallet.sqlite. Первый запуск импортирует старый wallet.json, оставляя его нетронутым. Один сервер записи. Незавершённые операции исполнителя хранятся в data/operator.sqlite. При отказе RPC повтор блокируется до сверки. Периодически выполняйте node registry.mjs для локальной резервной копии. Для согласованной копии приостановите запись и исполнитель, сохраните также снимки data/cto, файлы изображений и подтверждения связей. Храните копию отдельно от сервера. При восстановлении остановите процессы, восстановите в чистую директорию, сверьте БД, слоты и незавершённые подписи до включения выплат. Не переносите старые WAL поверх восстановленной БД.
-7. Проверяйте /healthz и preflight перед релизом. Доступность веб-сервера не означает готовность подписантов и исполнителя. Сделайте отдельную приёмку реальными кошельками на изолированном окружении. Публичный деплой и расходы требуют отдельного решения.
+## Before enabling transactions
 
-Первичные источники для сверки — [историческая программа Solana](https://github.com/solana-labs/solana/blob/v1.6.9/programs/budget/src/budget_expr.rs), [удаление Budget Program](https://github.com/solana-labs/solana/pull/17816), [Pump fee sharing](https://github.com/pump-fun/pump-public-docs/blob/main/docs/instructions/CREATOR_FEE_SHARING.md), [транспорт Jito](https://docs.jito.wtf/lowlatencytxnsend/) и [параметры Solana RPC](https://solana.com/docs/rpc/http/getprogramaccounts).
+1. **Identify the deployment.** Configure separate public addresses for `PROGRAM_ID`, `PLATFORM`, `ORACLE` and `OPERATOR`. Set distinct `CTO_SNAPSHOT_A` and `CTO_SNAPSHOT_B` public keys at compile time. Exclude development identities. Repeat all checks on the final artifact. Verify the authority and the signer policies independently of preflight's byte comparison.
+2. **Configure the web service.** Set `PUBLIC_ORIGIN` to the exact HTTPS origin. Keep the server on loopback. Have the reverse proxy overwrite `Host` and `X-Real-IP`, limit connections and support server-sent events. Keep `HELIUS_KEY` server-side. Configure `PINATA_JWT` or provide persistent HTTPS metadata. For Holders, verify the six-decimal BUDGET mint and follow the [first-mint procedure](ops/SHARED-TREASURY.md).
+3. **Provision signers.** The `SIGNER_MODULE` method `sign(messageBytes, context)` and independent `CTO_MODULE_A` and `CTO_MODULE_B` methods `attest(messageBytes, request)` each return a 64-byte signature. Follow [witness.mjs](witness.mjs). Each witness needs its own trusted configuration, signer and exact-slot archive. Reconcile the full account set with supply. `minContextSlot` only sets a lower bound. Stop a round when historical data cannot be verified.
+4. **Check authority and review.** Set `RELEASE_SHA256` to the reviewed digest and `UPGRADE_AUTHORITY` to the expected address or `immutable`. Independently review the program, authority changes and external services. Verify wallet confirmation, Jito submission and finalization in a controlled environment with authorized wallets. The build checks cannot certify these services.
+5. **Set execution limits.** Configure `KEEPER_DAILY_TX_LIMIT` and `KEEPER_DAILY_LAMPORTS`. Monitor balances, errors and `data/keeper-health.json`. A completed cycle may include failed payouts. `KEEPER_MINTS` accepts explicit mints, `buybacks` or `launches`. The latter selects signed launches with confirmed issuance in the registry. Run one keeper. Keep `KEEPER_SEND`, `KEEPER_DELIVERY` and `KEEPER_CTO` disabled until the deployment and spending are authorized.
+6. **Protect the registry.** Use a single writer for `data/wallet.sqlite`. The initial import leaves the old `wallet.json` intact. Reconcile outstanding operations in `data/operator.sqlite` before retrying after an RPC interruption. Use `node registry.mjs` for backups. Pause writes and the keeper for a consistent copy, including `data/cto`, uploaded images and wallet-link proofs. Store copies off the server. Restore into a clean directory with processes stopped. Do not overlay an old WAL. Reconcile database state, slots and pending signatures before restarting payouts.
+7. **Verify service health.** Check `/healthz` and run strict preflight again. Confirm the signer and keeper are ready separately. Review [operations](ops/README.md) before exposing the public endpoint.
+
+## Reference material
+
+- [Original Solana Budget program](https://github.com/solana-labs/solana/blob/v1.6.9/programs/budget/src/budget_expr.rs) and [its removal](https://github.com/solana-labs/solana/pull/17816)
+- [Pump creator fee sharing](https://github.com/pump-fun/pump-public-docs/blob/main/docs/instructions/CREATOR_FEE_SHARING.md)
+- [Jito transaction submission](https://docs.jito.wtf/lowlatencytxnsend/)
+- [Solana account snapshots](https://solana.com/docs/rpc/http/getprogramaccounts)

@@ -121,7 +121,7 @@ test('treasury only debits the derived platform SOL account and requires the own
   }
   assert.equal((await preview(rpc, rows)).left, 2000000)
   account.lamports = 3000000
-  await assert.rejects(preview(rpc, rows), /резерва/)
+  await assert.rejects(preview(rpc, rows), /treasury reserve/)
 })
 test('Holders validates the finalized mint against collateral rules', async () => {
   const data = Buffer.alloc(170)

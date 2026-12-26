@@ -43,7 +43,7 @@ createServer(async (req, res) => {
       let body = ''
       for await (const part of req) {
         body += part
-        if (body.length > 4096) throw Error('Слишком много данных')
+        if (body.length > 4096) throw Error('Request too large.')
       }
       return res.end(JSON.stringify(await preview(rpc, JSON.parse(body))))
     }
