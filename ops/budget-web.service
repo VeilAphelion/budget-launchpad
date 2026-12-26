@@ -1,0 +1,22 @@
+[Unit]
+Description=BUDGET launchpad
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=budget
+WorkingDirectory=/opt/budget
+EnvironmentFile=/etc/budget/production.env
+EnvironmentFile=/etc/budget/web.env
+ExecStartPre=/usr/bin/node ops/require-wallet.mjs
+ExecStart=/usr/bin/node server.mjs
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/budget/data
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,23 @@
+[Unit]
+Description=BUDGET automated payouts
+After=budget-web.service
+Requires=budget-web.service
+
+[Service]
+User=budget
+WorkingDirectory=/opt/budget
+EnvironmentFile=/etc/budget/production.env
+EnvironmentFile=/etc/budget/keeper.env
+ExecStartPre=/usr/bin/node ops/require-wallet.mjs
+ExecStartPre=/usr/bin/node preflight.mjs --rpc --strict
+ExecStart=/usr/bin/node keeper.mjs
+Restart=on-failure
+RestartSec=45
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/budget/data
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

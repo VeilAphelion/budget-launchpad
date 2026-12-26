@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2038%2038%22%3E%3Crect%20width%3D%2238%22%20height%3D%2238%22%20fill%3D%22%23172036%22%2F%3E%3Cpath%20fill%3D%22%23ff6035%22%20fill-rule%3D%22evenodd%22%20d%3D%22M4%203h23l7%207v4l-5%205%205%205v4l-7%207H4V21h9v7h10l3-3-3-3h-7v-6h7l3-3-3-3H13v7H4z%22%2F%3E%3C%2Fsvg%3E"
+    />
+    <title>BUDGET — Programmable launches on Solana</title>
+    <meta name="theme-color" content="#0b0e11" />
+    <link rel="preload" href="/geist.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/manrope.woff2" as="font" type="font/woff2" crossorigin />
+    <link
+      rel="preload"
+      href="/geist-mono.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/legacy.css" />
+    <script defer src="/wallet.js"></script>
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <svg class="defs" aria-hidden="true" focusable="false">
+      <symbol id="mark" viewBox="0 0 38 38">
+        <path
+          fill="currentColor"
+          fill-rule="evenodd"
+          d="M4 3h23l7 7v4l-5 5 5 5v4l-7 7H4V21h9v7h10l3-3-3-3h-7v-6h7l3-3-3-3H13v7H4z"
+        />
+      </symbol>
+    </svg>
+
+    <div id="desktop" class="window">
+      <header id="nav"></header>
+      <main id="app"></main>
+    </div>
+    <dialog>
+      <div id="modal"></div>
+      <button id="close">Close</button>
+    </dialog>
+    <div role="status" id="toast"></div>
+  </body>
+</html>

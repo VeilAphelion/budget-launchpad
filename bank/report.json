@@ -1,0 +1,342 @@
+{
+  "snapshot": {
+    "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P": {
+      "hash": "ab497fa0c0194a80337ac4fe532753e5a363ff451d5278077782e07f9cb25bfe",
+      "slot": 484411013,
+      "deployed": 477469970
+    },
+    "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA": {
+      "hash": "f805e0e4f4af4113e4b131b845de63d4c3562c0c7dc26a7d92b1717253e2f47e",
+      "slot": 484411015,
+      "deployed": 477469907
+    },
+    "pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ": {
+      "hash": "303fd7a4540bcd42e9ce715cb7ee5bcde9a1dae27605955d6a45228ed9503e73",
+      "slot": 484411017,
+      "deployed": 471854409
+    },
+    "MAyhSmzXzV1pTf7LsNkrNwkWKTo4ougAJ1PPg47MD4e": {
+      "hash": "a87fa9f866272514e6acb852b668c4a08aeb173d56c883039991d114d1199bdb",
+      "slot": 484411018,
+      "deployed": 452655053
+    }
+  },
+  "slot": 484411010,
+  "report": [
+    {
+      "launchPDA": "2ERLyvM59XJ8QC3i3gvhaPSgZKFs8hb9PVbgH4gcmfQH",
+      "budgetHash": "7ba4351e02e0cfc51cd0d94abbaf3dccab42b47e1d1115cd8b526ef4c02594c0",
+      "policy": {
+        "mint": "bLR2dWxspasfCT9oX6ZePEoDoMLZJ4bpSJao4YcpzQf",
+        "owner": "PVeMxyoajh9zLkf1ycgDF1rP8xZpDte4kjQoQJSbPYD",
+        "community": "28PUYTR2wAbWQLy9HarwRf8M61avxNvNFPQKFdEW1QoB",
+        "platform": "9qihawkw381eoYSMx7tPYVYwqwdnzvpPvarP6yj96hd9",
+        "worker": "28PUYTR2wAbWQLy9HarwRf8M61avxNvNFPQKFdEW1QoB",
+        "reviewer": "PVeMxyoajh9zLkf1ycgDF1rP8xZpDte4kjQoQJSbPYD",
+        "oracle": "28PUYTR2wAbWQLy9HarwRf8M61avxNvNFPQKFdEW1QoB",
+        "terms": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "platformBps": 500,
+        "v1": "11111111111111111111111111111111",
+        "v2": "11111111111111111111111111111111",
+        "v3": "11111111111111111111111111111111",
+        "v4": "11111111111111111111111111111111",
+        "v5": "11111111111111111111111111111111",
+        "devBps": 10000,
+        "salary": 0,
+        "period": 0,
+        "cap": 1000000,
+        "timeout": 0,
+        "job": 0,
+        "deadline": 0,
+        "quorum": 0,
+        "age": 0,
+        "minimum": 0,
+        "start": 0,
+        "target": 0,
+        "liquidity": 0,
+        "sustain": 0,
+        "burnRate": 0,
+        "second": 0,
+        "firstBps": 0
+      }
+    },
+    {
+      "label": "prepare ALT",
+      "status": "OK",
+      "size": 1176,
+      "cu": 24383
+    },
+    {
+      "label": "create + config + lock",
+      "status": "OK",
+      "size": 896,
+      "cu": 287439
+    },
+    {
+      "label": "buy",
+      "status": "OK",
+      "size": 561,
+      "cu": 78977
+    },
+    {
+      "label": "Curve change split V2",
+      "status": "Program log: AnchorError occurred. Error Code: SharingConfigAdminRevoked. Error Number: 6009. Error Message: Sharing config authority has been revoked - sharing config can only be updated once.",
+      "size": 391,
+      "logs": [
+        "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+        "Program ComputeBudget111111111111111111111111111111 success",
+        "Program pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ invoke [1]",
+        "Program log: Instruction: UpdateFeeSharesV2",
+        "Program log: AnchorError occurred. Error Code: SharingConfigAdminRevoked. Error Number: 6009. Error Message: Sharing config authority has been revoked - sharing config can only be updated once.",
+        "Program pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ consumed 39020 of 1099850 compute units",
+        "Program pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ failed: custom program error: 0x1779"
+      ]
+    },
+    {
+      "label": "Curve change split legacy",
+      "status": "Program log: AnchorError occurred. Error Code: SharingConfigAdminRevoked. Error Number: 6009. Error Message: Sharing config authority has been revoked - sharing config can only be updated once.",
+      "size": 389,
+      "logs": [
+        "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+        "Program ComputeBudget111111111111111111111111111111 success",
+        "Program pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ invoke [1]",
+        "Program log: Instruction: UpdateFeeShares",
+        "Program log: AnchorError occurred. Error Code: SharingConfigAdminRevoked. Error Number: 6009. Error Message: Sharing config authority has been revoked - sharing config can only be updated once.",
+        "Program pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ consumed 37296 of 1099850 compute units",
+        "Program pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ failed: custom program error: 0x1779"
+      ]
+    },
+    {
+      "label": "Curve reinitialize",
+      "status": "OK",
+      "size": 338,
+      "cu": 27379
+    },
+    {
+      "label": "Curve set creator",
+      "status": "Program log: AnchorError caused by account: mint. Error Code: AccountOwnedByWrongProgram. Error Number: 3007. Error Message: The given account is owned by a different program than expected.",
+      "size": 359,
+      "logs": [
+        "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+        "Program ComputeBudget111111111111111111111111111111 success",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P invoke [1]",
+        "Program log: Instruction: SetCreator",
+        "Program log: AnchorError caused by account: mint. Error Code: AccountOwnedByWrongProgram. Error Number: 3007. Error Message: The given account is owned by a different program than expected.",
+        "Program log: Left:",
+        "Program log: TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "Program log: Right:",
+        "Program log: TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P consumed 6453 of 1099850 compute units",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0xbbf"
+      ]
+    },
+    {
+      "label": "Curve admin CTO as developer",
+      "status": "Program log: AnchorError caused by account: global. Error Code: NotAuthorized. Error Number: 6000. Error Message: The given account is not authorized to execute this instruction..",
+      "size": 563,
+      "logs": [
+        "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+        "Program ComputeBudget111111111111111111111111111111 success",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P invoke [1]",
+        "Program log: Instruction: AdminCto",
+        "Program log: AnchorError caused by account: global. Error Code: NotAuthorized. Error Number: 6000. Error Message: The given account is not authorized to execute this instruction..",
+        "Program log: Left:",
+        "Program log: UqN2p5bAzBqYdHXcgB6WLtuVrdvmy9JSAtgqZb3CMKw",
+        "Program log: Right:",
+        "Program log: PVeMxyoajh9zLkf1ycgDF1rP8xZpDte4kjQoQJSbPYD",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P consumed 14911 of 1099850 compute units",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x1770"
+      ]
+    },
+    {
+      "label": "Curve developer own collect",
+      "status": "OK",
+      "size": 324,
+      "cu": 6101
+    },
+    {
+      "label": "sweep",
+      "status": "OK",
+      "size": 339,
+      "cu": 37282
+    },
+    {
+      "label": "curve distribute",
+      "status": "OK",
+      "size": 309,
+      "cu": 31329
+    },
+    {
+      "phase": "curve",
+      "expected": 29423720,
+      "received": 29423720,
+      "dev": 0,
+      "netDev": 0,
+      "payer": "relayer"
+    },
+    {
+      "label": "BUDGET payout",
+      "status": "OK",
+      "size": 301,
+      "cu": 20309
+    },
+    {
+      "label": "empty payout blocked",
+      "status": "TransactionErrorInstructionError((1, Fieldless(InvalidArgument)))",
+      "size": 301,
+      "logs": [
+        "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+        "Program ComputeBudget111111111111111111111111111111 success",
+        "Program HCVekNLcSj651gxBtWFN3mfT7EVF1qwqx6f7b82hV7LX invoke [1]",
+        "Program HCVekNLcSj651gxBtWFN3mfT7EVF1qwqx6f7b82hV7LX consumed 16643 of 1099850 compute units",
+        "Program HCVekNLcSj651gxBtWFN3mfT7EVF1qwqx6f7b82hV7LX failed: invalid program argument"
+      ]
+    },
+    {
+      "label": "complete",
+      "status": "OK",
+      "size": 519,
+      "cu": 63018
+    },
+    {
+      "label": "sweep before migrate",
+      "status": "OK",
+      "size": 339,
+      "cu": 35299
+    },
+    {
+      "label": "complete distribute",
+      "status": "OK",
+      "size": 309,
+      "cu": 31329
+    },
+    {
+      "phase": "complete",
+      "expected": 225592359,
+      "received": 225592359,
+      "dev": 0,
+      "netDev": 0,
+      "payer": "relayer"
+    },
+    {
+      "label": "migrate",
+      "status": "OK",
+      "size": 742,
+      "cu": 353380
+    },
+    {
+      "label": "AMM buy",
+      "status": "OK",
+      "size": 713,
+      "cu": 74842
+    },
+    {
+      "label": "AMM change split V2",
+      "status": "Program log: AnchorError occurred. Error Code: SharingConfigAdminRevoked. Error Number: 6009. Error Message: Sharing config authority has been revoked - sharing config can only be updated once.",
+      "size": 393,
+      "logs": [
+        "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+        "Program ComputeBudget111111111111111111111111111111 success",
+        "Program pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ invoke [1]",
+        "Program log: Instruction: UpdateFeeSharesV2",
+        "Program log: AnchorError occurred. Error Code: SharingConfigAdminRevoked. Error Number: 6009. Error Message: Sharing config authority has been revoked - sharing config can only be updated once.",
+        "Program pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ consumed 39278 of 1099850 compute units",
+        "Program pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ failed: custom program error: 0x1779"
+      ]
+    },
+    {
+      "label": "AMM change split legacy",
+      "status": "Program log: AnchorError occurred. Error Code: SharingConfigAdminRevoked. Error Number: 6009. Error Message: Sharing config authority has been revoked - sharing config can only be updated once.",
+      "size": 391,
+      "logs": [
+        "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+        "Program ComputeBudget111111111111111111111111111111 success",
+        "Program pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ invoke [1]",
+        "Program log: Instruction: UpdateFeeShares",
+        "Program log: AnchorError occurred. Error Code: SharingConfigAdminRevoked. Error Number: 6009. Error Message: Sharing config authority has been revoked - sharing config can only be updated once.",
+        "Program pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ consumed 37554 of 1099850 compute units",
+        "Program pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ failed: custom program error: 0x1779"
+      ]
+    },
+    {
+      "label": "AMM reinitialize",
+      "status": "OK",
+      "size": 339,
+      "cu": 28193
+    },
+    {
+      "label": "AMM set creator",
+      "status": "Program log: AnchorError caused by account: mint. Error Code: AccountOwnedByWrongProgram. Error Number: 3007. Error Message: The given account is owned by a different program than expected.",
+      "size": 359,
+      "logs": [
+        "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+        "Program ComputeBudget111111111111111111111111111111 success",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P invoke [1]",
+        "Program log: Instruction: SetCreator",
+        "Program log: AnchorError caused by account: mint. Error Code: AccountOwnedByWrongProgram. Error Number: 3007. Error Message: The given account is owned by a different program than expected.",
+        "Program log: Left:",
+        "Program log: TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "Program log: Right:",
+        "Program log: TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P consumed 6453 of 1099850 compute units",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0xbbf"
+      ]
+    },
+    {
+      "label": "AMM admin CTO as developer",
+      "status": "Program log: AnchorError caused by account: global. Error Code: NotAuthorized. Error Number: 6000. Error Message: The given account is not authorized to execute this instruction..",
+      "size": 563,
+      "logs": [
+        "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+        "Program ComputeBudget111111111111111111111111111111 success",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P invoke [1]",
+        "Program log: Instruction: AdminCto",
+        "Program log: AnchorError caused by account: global. Error Code: NotAuthorized. Error Number: 6000. Error Message: The given account is not authorized to execute this instruction..",
+        "Program log: Left:",
+        "Program log: UqN2p5bAzBqYdHXcgB6WLtuVrdvmy9JSAtgqZb3CMKw",
+        "Program log: Right:",
+        "Program log: PVeMxyoajh9zLkf1ycgDF1rP8xZpDte4kjQoQJSbPYD",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P consumed 14911 of 1099850 compute units",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x1770"
+      ]
+    },
+    {
+      "label": "AMM developer own collect",
+      "status": "OK",
+      "size": 324,
+      "cu": 6101
+    },
+    {
+      "label": "sweep AMM",
+      "status": "OK",
+      "size": 363,
+      "cu": 88080
+    },
+    {
+      "label": "AMM distribute",
+      "status": "OK",
+      "size": 309,
+      "cu": 31327
+    },
+    {
+      "phase": "AMM",
+      "expected": 23179189,
+      "received": 23179189,
+      "dev": 0,
+      "netDev": -5000,
+      "payer": "dev"
+    },
+    {
+      "label": "BUDGET after migration",
+      "status": "OK",
+      "size": 301,
+      "cu": 26388
+    },
+    {
+      "total": 278195268,
+      "paid": 1000000,
+      "platform": 13909763,
+      "community": 263285505
+    }
+  ]
+}

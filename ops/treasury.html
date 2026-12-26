@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>BUDGET · Казна SOL</title>
+  <style>
+    body {
+      color: #e8eff7;
+      background: #050f1b;
+      font: 16px/1.5 system-ui;
+      margin: 6vh auto;
+      padding: 0 22px;
+      max-width: 740px;
+      overflow-wrap: anywhere;
+    }
+    h1 {
+      font-size: clamp(25px, 5vw, 42px);
+      line-height: 1.1;
+      font-style: italic;
+    }
+    strong,
+    a {
+      color: #85ceff;
+    }
+    p {
+      color: #a5b9ce;
+    }
+    textarea,
+    button {
+      border: 1px solid #36516a;
+      color: inherit;
+      padding: 12px;
+      background: transparent;
+    }
+    textarea {
+      width: 100%;
+      box-sizing: border-box;
+      margin: 12px 0;
+      resize: vertical;
+    }
+    button {
+      font: inherit;
+      font-weight: bold;
+      cursor: pointer;
+      margin: 0 8px 10px 0;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    #send {
+      background: #ff904c;
+      color: #090e13;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: 14px;
+    }
+    hr {
+      border: none;
+      border-bottom: 1px solid #263c53;
+    }
+  </style>
+  <strong>BUDGET · Solana mainnet</strong>
+  <h1>Выплаты из казны</h1>
+  <pre id="state">Проверяю казну…</pre>
+  <hr />
+  <p>
+    Только SOL платформы. Комиссию сети оплачивает владелец. Перед подписью
+    сверь все адреса и суммы в кошельке.
+  </p>
+  <label for="rows">Адрес и сумма в SOL через пробел, до 8 строк</label>
+  <textarea
+    id="rows"
+    rows="5"
+    spellcheck="false"
+    placeholder="Адрес 0.01"
+  ></textarea>
+  <button id="check">Проверить перевод</button>
+  <pre id="result" role="status"></pre>
+  <button id="send" hidden>Подписать и отправить в кошельке</button>
+  <p id="notice"></p>
+  <script src="/web3.js"></script>
+  <script src="/review.js"></script>
+</html>
